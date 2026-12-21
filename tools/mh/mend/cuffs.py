@@ -7,7 +7,7 @@ BD,SRC,DST=sys.argv[1:4]
 # ease over the skin (m) at x = .30, elbow, mid forearm, just before the cuff, cuff ; how much of the simulation's own folds to keep
 EASE={'shirt':([.30,.46,.60,.69,.724],[.012,.017,.025,.021,.007],.55),'doublet':([.30,.46,.60,.69,.724],[.009,.010,.009,.008,.006],.45),
       'cote':([.30,.46,.60,.69,.724],[.012,.015,.017,.012,.007],.5),'aketon':([.30,.46,.60,.69,.724],[.017,.019,.018,.015,.012],.45)}
-BELTY={'shirt':.970,'cote':.985,'doublet':.945};NB=96;TB=np.linspace(-np.pi,np.pi,NB,endpoint=False);BR={}
+BELTY={'shirt':.970,'cote':.985,'doublet':1.0};NB=96;TB=np.linspace(-np.pi,np.pi,NB,endpoint=False);BR={}
 ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 def kr(qx,qt,X,T,V,sx,st):   # kernel regression over (x, angle)
     out=np.empty(len(qx))
