@@ -463,7 +463,7 @@ const RDCAM={on:false,off:new THREE.Vector3()},_rq1=new THREE.Quaternion(),_rq2=
 const wrapA=a=>{if(!Number.isFinite(a))return 0;if(a>20||a<-20)a%=Math.PI*2;while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a;};   // (Build 189) a huge angle used to loop forever (past ~1e16, subtracting 2π changes nothing) and froze the game
 let seed=1337; const srand=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
 const Y_AXIS=V(0,1,0);
-const BUILD=329;
+const BUILD=330;
 let REV_OUT=+(new URLSearchParams(location.search).get('revout')||.62);
 const LIFE_OFF=/[?&]nolife/.test(location.search);const BRAWN_ON=!/[?&]nobrawn/.test(location.search),BRAWN_K={A:.8,B:.3,C:.55,D:.12};   // (Build 253) see brawnInit
 const UPRIGHT=!/[?&]nouprt/.test(location.search);const DIRCAP=!/[?&]nodircap/.test(location.search);const DRUN=!/[?&]nodrun/.test(location.search),CHESTUP=!/[?&]nochestup/.test(location.search),_drD=new THREE.Vector3(),_drP=new THREE.Vector3();const FRUN=!/[?&]nofrun/.test(location.search),FRUN_P={cyc:.55,cyk:.22,dt:.26,cen:-.09,h0:.12,hk:.07,w:.09,bob:2,lo:-5,ret:.55,hs:.12,to:.75,sw:.95,ay:.045};const FRUN2=!/[?&]nofrun2/.test(location.search);try{const m=location.search.match(/[?&]frunp=([^&]*)/);if(m)Object.assign(FRUN_P,JSON.parse(decodeURIComponent(m[1])));}catch(e){}const RUNARMS=!/[?&]norunarms/.test(location.search),_fr3=new THREE.Vector3(),_fr4=new THREE.Vector3();const WSHIFT=!/[?&]nowshift/.test(location.search);let WS_P=+(new URLSearchParams(location.search).get('wsp')||.045),WS_R=+(new URLSearchParams(location.search).get('wsr')||.035);
@@ -954,8 +954,8 @@ function overlapsAny(x0,x1,z0,z1){for(const b of boxes)if(x0<b.x1&&x1>b.x0&&z0<b
 // lights / torches
 const flames=[];const torchLights=[];
 const flameMat=new THREE.SpriteMaterial({map:TX.flame,color:0xffffff,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true});
-const haloMat=new THREE.SpriteMaterial({map:TX.glow,color:0xff8a3a,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:.22});
-function addFlame(x,y,z,size=1,light=false,lg=1,ld=1,hs=1,col=0xff8a40){
+const haloMat=new THREE.SpriteMaterial({map:TX.glow,color:0xffa050,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:.22});
+function addFlame(x,y,z,size=1,light=false,lg=1,ld=1,hs=1,col=0xffa964){
   const f=new THREE.Sprite(flameMat);f.position.set(x,y+0.18*size,z);f.scale.set(.32*size,.62*size,1);world.add(f);
   const h=new THREE.Sprite(haloMat);h.position.set(x,y+.2*Math.min(1,size*2.5),z);h.scale.setScalar(5.5*size*hs);h.visible=hs>0;world.add(h);   // (Build 217: hs scales the glow; a candle's 1.1 m glow ball read as a lantern floating in the air)
   let L=null;if(light){L={position:V(x,y+.35*Math.min(1,size*2),z),color:new THREE.Color(col),intensity:9*size*lg,distance:16*size*ld,visible:true};torchLights.push(L);}   // a virtual light: the pool below lights the nearest
@@ -1229,7 +1229,7 @@ function clutter(n,ok,near,seed=5){let sd=seed;const r=()=>{sd=(sd*16807)%214748
   if(!CLUT.rock){/* (Build 238) rounded pebbles lying half in the ground, the gravel's own colour: the flat-faced pale lumps read as crumpled paper */const g=mergeVertices(new THREE.IcosahedronGeometry(1,1).deleteAttribute('uv').deleteAttribute('normal')),p=g.attributes.position;for(let i=0;i<p.count;i++){const k=.82+((Math.sin(p.getX(i)*5.1+p.getY(i)*3.7+p.getZ(i)*4.3)+1)*.12);p.setXYZ(i,p.getX(i)*k,p.getY(i)*k*.5,p.getZ(i)*k*.8);}g.computeVertexNormals();{const u=new Float32Array(p.count*2);for(let i=0;i<p.count;i++){u[i*2]=p.getX(i)*.5+.5;u[i*2+1]=p.getZ(i)*.5+.5;}g.setAttribute('uv',new THREE.BufferAttribute(u,2));}CLUT.rock=g;
     CLUT.rockM=std({map:TX.lime,color:0x8d8473,roughness:1});
     const c=mkCanvas(128,128),x=c.getContext('2d');for(let i=0;i<70;i++){const bx=64+(r()-.5)*90,h=50+r()*70,lean=(r()-.5)*40;x.strokeStyle=`hsl(${55+r()*30},${30+r()*25}%,${26+r()*22}%)`;x.lineWidth=2+r()*2;x.beginPath();x.moveTo(bx,128);x.quadraticCurveTo(bx+lean*.3,128-h*.5,bx+lean,128-h);x.stroke();}
-    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;CLUT.tuftM=std({map:t,alphaTest:.45,side:THREE.DoubleSide,roughness:1,color:0xb0a070});
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;CLUT.tuftM=std({map:t,alphaTest:.45,side:THREE.DoubleSide,roughness:1,color:0x6d6a4a,envMapIntensity:.6});
     const a=new THREE.PlaneGeometry(1,1).translate(0,.5,0),b=a.clone().rotateY(Math.PI/2),c2=a.clone().rotateY(Math.PI/4);CLUT.tuft=mergeGeometries([a,b,c2]);}
   const rocks=new THREE.InstancedMesh(CLUT.rock,CLUT.rockM,n),tufts=new THREE.InstancedMesh(CLUT.tuft,CLUT.tuftM,n);let nr=0,nt=0;const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();
   for(let i=0;i<n*6&&(nr<n||nt<n);i++){const x=(r()-.5)*2*MAP,z=(r()-.5)*2*MAP;if(!ok(x,z))continue;const ne=near(x,z);
@@ -2075,7 +2075,7 @@ function buildGrass(R,ok,day){const T=48,N=TOUCH?12000:(GFX_GRASS[GFX]||40000),p
   for(const o of circles){const p=v=>(v+R)/(2*R)*MS;cx.beginPath();cx.arc(p(o.x),p(o.z),o.r/(2*R)*MS+1,0,7);cx.fill();}
   const mt=new THREE.CanvasTexture(c);mt.flipY=false;
   const U={uCam:{value:new THREE.Vector2()},uT:{value:0},uTile:{value:T},uMask:{value:mt},uMR:{value:R}};
-  const m=new THREE.MeshLambertMaterial({map:grassCard(),alphaTest:.45,side:THREE.DoubleSide,color:0xd0dcb0});
+  const m=new THREE.MeshLambertMaterial({map:grassCard(),alphaTest:.45,side:THREE.DoubleSide,color:0x8d9478});
   if(day){m.color.setHex(0xd2dca2);m.emissive.setHex(0x6c7c3c);m.emissiveMap=m.map;}   // (Build 199) in daylight: this material takes no light from the sky map, so blades in a tree's shade went black beside ground that didn't; a little of their own colour stands in for it
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);sh.vertexShader='uniform vec2 uCam;uniform float uT,uTile,uMR;uniform sampler2D uMask;attribute vec2 aBase;\n'+sh.vertexShader
     .replace('#include <beginnormal_vertex>','vec3 objectNormal=vec3(0.,1.,0.);')
@@ -3768,7 +3768,7 @@ function buildCrypt(){const D=CRYPT_DEPTH,PL=cryptPlan(D,CRYPT_SEED),R=PL.R,{WT,
       if(D>1){const xs=cx+c.stairU,S=stairRun(xs,cz-hz-WT/2,0,false);C.ways.push({x:xs,z:cz-hz-WT/2,dx:0,dz:-1,c,to:null,force:true});}   /* (Build 231) below the first floor you come in down the stair, through the door at its foot */
       else{const m=new THREE.Mesh(new THREE.CircleGeometry(.5,20),MATS.cryptSky);m.rotation.x=Math.PI/2;m.position.set(cx,H-.012,cz);world.add(m);
         for(const [r0,r1] of [[.3,.95]]){const sh=new THREE.Mesh(new THREE.CylinderGeometry(r0,r1,H,24,1,true),MATS.cryptShaft);sh.position.set(cx,H/2,cz);sh.renderOrder=4;world.add(sh);}
-        torchLights.push({position:V(cx,2.2,cz),color:new THREE.Color(0xfff2dc),intensity:11,distance:8,visible:true});}
+        torchLights.push({position:V(cx,Math.min(H-.35,3.9),cz),color:new THREE.Color(0xf3ecdf),intensity:8.5,distance:10,visible:true});}
       if(D===1)note(cx+1.2,.03,cz-1.1,.5);
       const [fx,fz]=free[0],[rx,rz]=inner(c,fx,fz,-1.2,c._arc?.82:.5);if(SV===0){const ry=Math.atan2(-fx,-fz);for(const sx of [-1,1])for(const sz of [-.85,.85]){const lx=rx+Math.cos(ry)*sx*.0+Math.sin(ry)*0;addGeo('wood',boxUV(.07,.38,.07,1),T(rx+(fx?0:sz),.19,rz+(fx?sz:0)+(fx?0:0),0,0,0));}addGeo('wood',boxUV(fx?.7:1.9,.06,fx?1.9:.7,1),T(rx,.36,rz,0,0,.05));for(let i=0;i<5;i++)addGeo('wood',boxUV(fx?.66:.09,.025,fx?.09:.66,1),T(rx+(fx?0:-.7+i*.35),.4,rz+(fx?-.7+i*.35:0),(R()-.5)*.1));addGeo('burlap',lathe([[0,.07],[.25,.06],[.35,.03],[.38,0]],10),T(rx,.42,rz,0,0,0,fx?1:2.3,1,fx?2.3:1));addBox(rx-(fx?.38:1),rx+(fx?.38:1),rz-(fx?1:.38),rz+(fx?1:.38),.45);}   // (Build 215) a plank cot with a rotten pallet, not a rack of spears you can't take
       {const [bx,bz]=inner(c,fx,fz,1.5,c._arc?.8:.5);addGeo('wood',boxUV(.5,.05,.5,1),T(bx,.5,bz));for(const a of [0,2.1,4.2])addGeo('wood',new THREE.CylinderGeometry(.025,.03,.5,6),T(bx+Math.cos(a)*.17,.25,bz+Math.sin(a)*.17));addCircle(bx,bz,.28,.5);C.lampAt=[bx,bz,.525];}
@@ -4674,7 +4674,7 @@ const PHOTO={yardwall:{mats:{yardPlaster:{rep:.3,ns:1.,col:0xf6eedc}}},yardwood:
   timber:{mats:{beam:{rep:3,ns:1.2,col:0x6a5644},wood:{rep:2,ns:1.1,col:0xb09a82},woodPale:{rep:2,ns:1.1,col:0xd2c4b0},propWood:{rep:2,ns:1.1,col:0xa88a6c},palisade:{rep:3,ns:1.2,col:0x6e5c4c}}},thatch:{mats:{thatch:{rep:1.5,ns:1.4,col:0xe6c088},cryptStraw:{rep:1,ns:1.6,col:0xf0d088}}},
   ashlar:{mats:{ashlar:{rep:.67,ns:1.3,col:0xf2e6d2},cryptWall:{rep:.62,ns:.8,col:0x8e8578},cryptVault:{rep:.7,ns:.75,col:0x847c70},towerStone:{rep:.67,ns:1.3,col:0xc8bcaa},towerQuoin:{rep:.67,ns:1.3,col:0xf4ece0}}},
   slate:{mats:{slate:{rep:.8,ns:1.3,col:0x8e949c},towerSlate:{rep:.8,ns:1.3,col:0x8e949c}}},
-  floor:{mats:{floorPlank:{rep:1,ns:1.3,col:0xf0e0d0}}},boards:{mats:{boards:{rep:1,ns:1.2,col:0xe0c8b0},woodLight:{rep:1,ns:1.2,col:0xf4e2cc}}},
+  floor:{mats:{floorPlank:{rep:1,ns:1.3,col:0xb9ae9c}}},boards:{mats:{boards:{rep:1,ns:1.2,col:0xe0c8b0},woodLight:{rep:1,ns:1.2,col:0xf4e2cc}}},
   grass:{mats:{villageGround:{rep:3.5,ns:1,col:0xb4c496}}},meadow:{mats:{meadow:{rep:2.6,ns:1,col:0x7ca65a}}},bark:{mats:{bark:{rep:1,ns:1.4,col:0xb8ac9c}}},
   rooftile:{mats:{tile:{rep:.6,ns:1.2,col:0xf0e0d8}}},stone:{mats:{stone:{rep:1.2,ns:1.3,col:0xe8e0d4},cryptFloor:{rep:.62,ns:.75,col:0x6f695f},cryptEarth:{rep:1.4,ns:.9,col:0x463e34}}},cobble:{mats:{cobble:{rep:1.47,ns:1.4,col:0xe4ddd2}}},wall:{mats:{lime:{rep:2.2,ns:1.2},limeDark:{rep:2.2,ns:1.2,col:0x9a907f},stoneLight:{rep:1.4,ns:1.3,col:0xd6c8ae}}},ground2:{mats:{sand:{rep:2.4,ns:1}}}};
 function loadPhotoTex(){if(window.__noPhoto)return;const L=new THREE.TextureLoader();
@@ -4940,20 +4940,20 @@ function cheer(x,gasp){netEv(['C',x,gasp?1:0]);crowdU.uCheer.value=Math.min(1.3,
 function makeEnv(stops){const c=mkCanvas(256,128),g=c.getContext('2d');const gr=g.createLinearGradient(0,0,0,128);stops.forEach(([o,col])=>gr.addColorStop(o,col));g.fillStyle=gr;g.fillRect(0,0,256,128);
   const t=new THREE.CanvasTexture(c);t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;return new THREE.PMREMGenerator(renderer).fromEquirectangular(t).texture;}
 const LIGHTS={
-  dusk:{fog:0x34405c,dens:.03,top:0x0a1230,mid:0x26355c,hor:0x6e5a6c,glow:0xd2804e,glowDir:[.55,0,-.84],stars:1,hs:0x6a80b8,hg:0x2a2015,hi:.75,sun:0xa8bcff,si:1.25,dir:[-.45,.62,.64],moon:true,exp:1.25,cool:1,halo:.22,
+  dusk:{crv:.25,fog:0x34405c,dens:.03,top:0x0a1230,mid:0x26355c,hor:0x6e5a6c,glow:0xd2804e,glowDir:[.55,0,-.84],stars:1,hs:0x7383a6,hg:0x2e2720,hi:.8,sun:0xb6c4ee,si:1.45,dir:[-.45,.62,.64],moon:true,exp:1.25,cool:1,halo:.22,
     env:[[0,'#0c1530'],[.4,'#2c3c66'],[.5,'#9a6c5a'],[.53,'#2a2218'],[1,'#0e0b08']]},
-  day:{fire:.2,fog:0xd6cdbb,dens:.0055,top:0x3f6fae,mid:0x8fb0cf,hor:0xe2d6bf,glow:0xfff0cc,glowDir:[.42,.55,-.7],stars:0,hs:0xa3bccb,hg:0x8f7a5e,hi:.52,sun:0xffe4c4,si:4.5,dir:[.52,.5,-.62],moon:false,exp:1.0,cool:.75,halo:.05,shR:19,shMap:4096,
+  day:{fire:.09,fog:0xd6cdbb,dens:.0055,top:0x3f6fae,mid:0x8fb0cf,hor:0xe2d6bf,glow:0xfff0cc,glowDir:[.42,.55,-.7],stars:0,hs:0xa3bccb,hg:0x8f7a5e,hi:.52,sun:0xffe4c4,si:4.5,dir:[.52,.5,-.62],moon:false,exp:1.0,cool:.75,halo:.008,shR:19,shMap:4096,
     env:[[0,'#5a7cae'],[.42,'#b8c6d6'],[.5,'#e6dcc6'],[.53,'#9c8664'],[1,'#5a4a34']]},
 };
-LIGHTS.sea={fog:0x7f8b94,dens:.011,top:0x4d5d6e,mid:0x7c8a98,hor:0xa9b1b6,glow:0xd8dde0,glowDir:[.3,.35,-.8],stars:0,hs:0x9aa8b8,hg:0x3a3d3a,hi:1.05,sun:0xe2e8ec,si:1.7,dir:[.35,.75,-.5],moon:false,exp:1.0,cool:.95,halo:.05,shR:14,shMap:2048,
+LIGHTS.sea={fog:0x7f8b94,dens:.011,top:0x4d5d6e,mid:0x7c8a98,hor:0xa9b1b6,glow:0xd8dde0,glowDir:[.3,.35,-.8],stars:0,hs:0x9aa8b8,hg:0x3a3d3a,hi:1.05,sun:0xe2e8ec,si:1.7,dir:[.35,.75,-.5],moon:false,exp:1.0,cool:.95,halo:.015,shR:14,shMap:2048,
   env:[[0,'#4d5d6e'],[.42,'#8a98a6'],[.5,'#b6bcc0'],[.53,'#33454c'],[1,'#1a262c']]};
-LIGHTS.tavern={fog:0x15120f,dens:.01,top:0x15120f,mid:0x15120f,hor:0x15120f,glow:0x000000,glowDir:[0,1,0],stars:0,hs:0xa89a86,hg:0x3a3128,hi:1.25,sun:0x9fb4d8,si:.45,dir:[.25,.8,-.55],moon:false,exp:2.05,cool:.5,halo:.13,shR:12,shMap:2048,
+LIGHTS.tavern={crv:.6,fog:0x15120f,dens:.01,top:0x15120f,mid:0x15120f,hor:0x15120f,glow:0x000000,glowDir:[0,1,0],stars:0,hs:0xa89a86,hg:0x3a3128,hi:1.25,sun:0x9fb4d8,si:.45,dir:[.25,.8,-.55],moon:false,exp:1.95,cool:.35,halo:.035,shR:12,shMap:2048,
   env:[[0,'#100e0c'],[.45,'#33291f'],[.5,'#5a4430'],[.55,'#221b14'],[1,'#0c0a08']]};
 // inside the mill at midday: the roof keeps the sun off except where it comes in at the south windows; a soft warm fill
-LIGHTS.mill={fog:0x2c261e,dens:.008,top:0x3f6fae,mid:0x8fb0cf,hor:0xe2d6bf,glow:0xfff0cc,glowDir:[.3,.55,-.75],stars:0,hs:0xb0a48e,hg:0x5a4a36,hi:1.15,sun:0xffdcae,si:5,dir:[.3,.5,-.8],moon:false,exp:1.3,cool:.7,halo:.25,shR:16,shMap:4096,
+LIGHTS.mill={crv:.6,fog:0x2c261e,dens:.008,top:0x3f6fae,mid:0x8fb0cf,hor:0xe2d6bf,glow:0xfff0cc,glowDir:[.3,.55,-.75],stars:0,hs:0xb0a48e,hg:0x5a4a36,hi:1.15,sun:0xffdcae,si:5,dir:[.3,.5,-.8],moon:false,exp:1.3,cool:.7,halo:.25,shR:16,shMap:4096,
   env:[[0,'#3a3a3c'],[.42,'#6a6058'],[.5,'#8a7a64'],[.55,'#4a3c2c'],[1,'#241c14']]};
 // (Build 207) under the church: no sun at all. What you see is what a flame reaches
-LIGHTS.crypt={fog:0x1a120b,dens:.042,top:0x050404,mid:0x050404,hor:0x050404,glow:0x000000,glowDir:[0,1,0],stars:0,hs:0x566482,hg:0x15171c,hi:.055,sun:0x000000,si:0,dir:[.2,.9,.2],moon:false,exp:1.3,cool:.62,halo:.16,shR:10,shMap:1024,
+LIGHTS.crypt={crv:.5,fog:0x1a120b,dens:.042,top:0x050404,mid:0x050404,hor:0x050404,glow:0x000000,glowDir:[0,1,0],stars:0,hs:0x566482,hg:0x15171c,hi:.055,sun:0x000000,si:0,dir:[.2,.9,.2],moon:false,exp:1.3,cool:.62,halo:.06,shR:10,shMap:1024,
   env:[[0,'#060505'],[.5,'#100c0a'],[1,'#050404']]};
 LIGHTS.cryptDeep={...LIGHTS.crypt,fog:0x0a0e16,dens:.036,hs:0x5c6a86,hg:0x12141a,hi:.065,cool:.9,env:[[0,'#06080c'],[.5,'#0c1018'],[1,'#040506']]};
 LIGHTS.yard={...LIGHTS.day,hs:0xb9c6d2,hg:0xcabfae,hi:.6,sun:0xfff3e2,si:4.9,cool:.22,exp:1.04,fog:0xd9d6cf,fire:.06};   /* (Build 271) the Yard's own daylight: a whiter sun, far less of the orange grade, and the pale ground's light thrown back up under the hoarding and onto the lower walls */
@@ -4978,7 +4978,7 @@ function applyLighting(k){
     if(moon.shadow.mapSize.x!==m){moon.shadow.mapSize.set(m,m);if(moon.shadow.map){moon.shadow.map.dispose();moon.shadow.map=null;}}moon.shadow.normalBias=m>2048?.025:.04;}scene.fog.color.setHex(L.fog);scene.fog.density=L.dens;sky.visible=!L.bg;if(L.bg){scene.background=L.bg;scene.backgroundIntensity=.85;}else{if(!scene.background||!scene.background.isColor)scene.background=new THREE.Color();scene.background.setHex(L.fog);}
   const u=sky.material.uniforms;u.top.value.setHex(L.top);u.mid.value.setHex(L.mid);u.hor.value.setHex(L.hor);u.glowCol.value.setHex(L.glow);u.glowDir.value.set(...L.glowDir).normalize();u.stars.value=L.stars;
   hemi.color.setHex(L.hs);hemi.groundColor.setHex(L.hg);hemi.intensity=L.hi;moon.color.setHex(L.sun);moon.intensity=L.si;moon.shadow.autoUpdate=L.si>0;moon.shadow.needsUpdate=true;moonDir.set(...L.dir).normalize();moonSprite.visible=L.moon;
-  renderer.toneMappingExposure=L.exp*1.2;scene.environment=L.envTex;grade.uniforms.uCool.value=L.cool;haloMat.opacity=L.halo;
+  renderer.toneMappingExposure=L.exp*1.2;scene.environment=L.envTex;grade.uniforms.uCool.value=L.cool;grade.uniforms.uCrv.value=L.crv!=null?L.crv:1;haloMat.opacity=L.halo;
 }
 function loadMap(id){const m=MAPS[id];curMap=id;mapKey++;if(LAMP_SH)LAMP_SH.visible=id==='crypt';clearWorld();MAP=m.MAP;ARENA_R=m.arena;m.build();dynWorld();applyLighting(m.light);bakeLoad(m.bake);buildMinimap();}
 
@@ -5581,6 +5581,42 @@ function hsCloth(body){
   return HSC={shirt,braies,hose,hoseF,belt};}
 // cloth folds: drape lines drawn from the bind pose (vertical runs on the body, rings at the elbows and knees, puckering at the
 // belt), turned into lighting with screen-space derivatives so no extra texture is needed
+/* (Build 330) creases. The clothes had a weave and the big folds of the drape but nothing between, so from two metres every coat read as smooth clay. Two tiling
+   crease maps, buckled by simulation (tools/tex/wrinkle.c: a sheet too long for its square, held loosely to a plane), are laid on in the garment's own bind space: round the body,
+   round each arm and round each leg, strongest where cloth really creases (rings at the elbow, the armpit and the gathered cuff, gathers at the belt, long folds down a skirt, the back of
+   the knee and the ankle of hose), and the hollows between them are darker. crease_a runs every way, crease_b runs along v. R,G = slope, B = height. ?nocrease */
+const CREASE=!/[?&]nocrease\b/.test(location.search),CREASE_K=_qn('creasek',1),CRU=(()=>{const L=new THREE.TextureLoader(),mk=k=>{const t=L.load('assets/tex/'+k+'.webp');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=MAXANI;return {value:t};};return {uCrA:mk('crease_a'),uCrB:mk('crease_b')};})();
+const CREASE_GLSL=`uniform sampler2D uCrA,uCrB;
+  vec3 crT(sampler2D t,vec2 u,vec2 u2){vec2 a=dFdx(u),b=dFdy(u),a2=dFdx(u2),b2=dFdy(u2);if(dot(a2,a2)+dot(b2,b2)<dot(a,a)+dot(b,b)){a=a2;b=b2;}vec3 q=textureGrad(t,u,a,b).rgb;return vec3((q.rg-.5)*2.,q.b);}   /* u and u2 are the same place measured from either side of the angle's wrap: the smaller step is the true one, so no seam */
+  vec3 crN(vec3 n,vec3 vp,vec2 u,vec2 u2,vec2 g){vec2 a=dFdx(u),b=dFdy(u),a2=dFdx(u2),b2=dFdy(u2);if(dot(a2,a2)+dot(b2,b2)<dot(a,a)+dot(b,b)){a=a2;b=b2;}vec3 px=dFdx(vp),py=dFdy(vp),r1=cross(py,n),r2=cross(n,px);float dt=dot(px,r1);vec3 gr=sign(dt)*(dot(g,a)*r1+dot(g,b)*r2);return normalize(abs(dt)*n-gr);}\n`;
+function creaseMat(m,amp,legs,J){if(!CREASE||!J)return m;amp*=CREASE_K;const f=v=>v<0?"("+v.toFixed(4)+")":v.toFixed(4),sx=Math.abs(J.LeftArm.x),ay=J.LeftArm.y,az=J.LeftArm.z,ex=Math.abs(J.LeftForeArm.x),wx=Math.abs(J.LeftHand.x),hy=J.Hips.y,zc=J.Hips.z,lx=Math.abs(J.LeftLeg.x),ky=J.LeftLeg.y,fy=J.LeftFoot.y,kz=J.LeftLeg.z;
+  const pre=m.onBeforeCompile;m.onBeforeCompile=(sh,r)=>{pre.call(m,sh,r);Object.assign(sh.uniforms,CRU);
+    sh.fragmentShader=CREASE_GLSL+sh.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+    { vec3 b=vBind;float ax=abs(b.x),cav=0.;
+      ${legs?`float th=atan(ax-${f(lx)},b.z-${f(kz)}),t2=atan(${f(lx)}-ax,${f(kz)}-b.z);vec2 u=vec2(b.y*3.4+step(0.,b.x)*.37,th*.15915),u1=vec2(u.x,t2*.15915+.5);
+      float kn=exp(-pow((b.y-${f(ky)})/.075,2.))*(.55+.6*smoothstep(.03,-.05,b.z-${f(kz)})),an=smoothstep(${f(fy+.17)},${f(fy+.03)},b.y),gr=exp(-pow((b.y-${f(hy-.13)})/.09,2.)),wt=(.16+.95*kn+1.1*an+.6*gr);
+      vec3 q=crT(uCrB,u,u1),q2=crT(uCrA,u*vec2(.7,1.)+.31,u1*vec2(.7,1.)+.31);vec2 g=(q.xy*wt*.9+q2.xy*vec2(.7,1.)*(.18+.4*kn))*${f(amp)};cav=((1.-q.z)*wt*.8+(1.-q2.z)*.25)*.6;
+      normal=crN(normal,-vViewPosition,u,u1,g*.019);`
+      :`float slv=smoothstep(${f(sx+.0)},${f(sx+.07)},ax)*step(${f(ay-.2)},b.y);
+      /* the body and the skirt, round and down */
+      if(slv<.999){float th=atan(b.x,b.z-${f(zc)}),t2=atan(-b.x,${f(zc)}-b.z);vec2 u=vec2(th*.47746,b.y*2.985),u1=vec2((t2+3.14159265)*.47746,u.y);
+        float ws=exp(-pow((b.y-${f(hy+.05)})/.085,2.)),sk=smoothstep(${f(hy)},${f(hy-.13)},b.y),pit=exp(-pow((ax-${f(sx-.02)})/.055,2.))*exp(-pow((b.y-${f(ay-.1)})/.1,2.)),blade=smoothstep(${f(ay+.02)},${f(ay-.12)},b.y);
+        vec3 q=crT(uCrA,u,u1),qb=crT(uCrA,u*.6667+.37,u1*.6667+.37),d=crT(uCrB,u,u1),db=crT(uCrB,u*vec2(.3333,.16)+.21,u1*vec2(.3333,.16)+.21);
+        float wa=.16*blade+.5*pit+.1*ws,wb=(.6*blade+.7*pit+.25*ws)*(1.-.6*sk),wd=.12*ws+.07*sk,we=1.05*ws+.8*sk+.22*blade;
+        vec2 g=q.xy*wa+qb.xy*.6667*wb*1.5+d.xy*wd+db.xy*vec2(.3333,.16)*we*3.;normal=crN(normal,-vViewPosition,u,u1,g*${f(amp)}*(1.-slv)*.019);
+        cav+=(1.-slv)*((1.-q.z)*wa*.6+(1.-qb.z)*wb*.7+(1.-d.z)*wd*.7+(1.-db.z)*we*.7); }
+      /* the sleeves, along and round */
+      if(slv>.001){float th=atan(b.y-${f(ay)},b.z-${f(az)}),t2=atan(${f(ay)}-b.y,${f(az)}-b.z);vec2 u=vec2(ax*2.9+step(0.,b.x)*.43,th*.15915),u1=vec2(u.x,t2*.15915+.5);
+        float el=exp(-pow((ax-${f(ex)})/.085,2.)),cf=smoothstep(${f(wx-.17)},${f(wx-.03)},ax),up=exp(-pow((ax-${f(sx+.05)})/.06,2.));
+        vec3 q=crT(uCrB,u,u1),d=crT(uCrA,u+.23,u1+.23),e=crT(uCrA,u*vec2(.5,1.)+.61,u1*vec2(.5,1.)+.61);float wa=.25+.95*el+.7*cf+.35*up,wd=.3+.35*el,we=.7;
+        vec2 g=q.xy*wa+d.xy*wd+e.xy*vec2(.5,1.)*we;normal=crN(normal,-vViewPosition,u,u1,g*${f(amp)}*slv*.019);
+        cav+=slv*((1.-q.z)*wa*.65+(1.-d.z)*wd*.6+(1.-e.z)*we*.6); }`}
+      diffuseColor.rgb*=1.-min(.55,cav*cav*.42*${f(Math.min(1.2,amp))}); }`).replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectSpecular*=.3;reflectedLight.directSpecular*=.4;');   /* wool and linen scatter light, they don't mirror the sky: a dark coat in shade shone blue along its edges like satin */
+    if(legs)sh.vertexShader='uniform float uHoseIn;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed-=objectNormal*.013*smoothstep(uHoseIn,uHoseIn+.07,position.y);');sh.uniforms.uHoseIn=m.userData.hoseIn||(m.userData.hoseIn={value:9});   /* under a skirt the thigh is drawn a little slimmer, so the seat and thighs don't come through the cloth */};
+  const ck=m.customProgramCacheKey;m.customProgramCacheKey=()=>(ck?ck.call(m):'')+'|cr'+(legs?'L':'')+amp.toFixed(2)+f(ay);return m;}
+/* (Build 330) the belt's buckle is iron: its vertices carry uv.x over 50 */
+function beltIron(m){const pre=m.onBeforeCompile;m.onBeforeCompile=(sh,r)=>{pre.call(m,sh,r);if(!m.map)return;sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n float ironB=step(50.,vMapUv.x);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3,.29,.27),ironB);').replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n metalnessFactor=mix(metalnessFactor,.85,ironB);roughnessFactor=mix(roughnessFactor,.42,ironB);');};
+  const ck=m.customProgramCacheKey;m.customProgramCacheKey=()=>(ck?ck.call(m):'')+'|bi';return m;}
 function clothFolds(m,amt){const pre=m.onBeforeCompile;m.onBeforeCompile=sh=>{pre(sh);
   sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     { vec3 b=vBind;float fa=sin(b.x*38.+sin(b.y*7.+b.z*9.)*2.6)*.5+.5,fb=sin(b.y*55.+sin(b.x*21.)*3.)*.5+.5,fc=sin((b.x+b.z)*90.+b.y*30.)*.5+.5;
@@ -6115,7 +6151,7 @@ function dressMH(model,look,pal,mats){
   for(let i=nKids0;i<body.parent.children.length;i++)body.parent.children[i].userData.shellGarb=true;   // (the body-grown garment: the stand-in until the draped one arrives)
   {const hz=(o>=1||!!window.__garb)&&!look.bl;   // joined hose under every garment (Build 126: the shirt had braies)
     if(!hz)cloth(C.braies,false,.003,0xc4b69c);   /* (Build 237) drawers are plain linen, not the coat's colours */
-    else{const W=WOOLT.wool,mt=std({map:W.m,normalMap:W.n,normalScale:new THREE.Vector2(.55,.55),roughness:.94});tintMaterial(mt,0,pal,mats);clothFolds(mt,.0016);mt.customProgramCacheKey=()=>'bm-hose';if((look.o|0)<2){mt.userData.noParty=true;mt.userData.U.uParty.value=0;}   /* (Build 205) parti-coloured hose go with a parti-coloured coat, not with a plain shirt */   /* (Build 202) hose are wool, not the shirt's linen */
+    else{const W=WOOLT.wool,mt=std({map:W.m,normalMap:W.n,normalScale:new THREE.Vector2(.55,.55),roughness:.94});tintMaterial(mt,0,pal,mats);clothFolds(mt,.0016);mt.customProgramCacheKey=()=>'bm-hose';creaseMat(mt,.75,true,bodyMarks(body).J);if(GARB[o]&&!body.name.includes('~'))mt.userData.hoseIn={value:({1:.75,2:.64,3:.5,4:.9}[o])};if((look.o|0)<2){mt.userData.noParty=true;mt.userData.U.uParty.value=0;}   /* (Build 205) parti-coloured hose go with a parti-coloured coat, not with a plain shirt */   /* (Build 202) hose are wool, not the shirt's linen */
       const sm=new THREE.SkinnedMesh((look.ft|0)?C.hoseF:C.hose,mt);sm.bind(body.skeleton,body.bindMatrix);sm.castShadow=true;sm.receiveShadow=true;sm.frustumCulled=false;sm.name='MH_Cloth';body.parent.add(sm);}}
   // head covering: a linen coif snug over the skull and ears, or a dyed hood over head and shoulders (it comes off under a helmet)
   const hd=look.hd|0;
@@ -6131,12 +6167,12 @@ function dressMH(model,look,pal,mats){
     const gm=G.mat==='quilt'?(()=>{const mt=std({map:LINEN.m,normalMap:LINEN.n,normalScale:new THREE.Vector2(.9,.9),roughness:.96});tintMaterial(mt,0,pal,mats);quilt(mt);mt.customProgramCacheKey=()=>'bm-quilt';return mt;})()
       :G.mat==='linen'?(()=>{const mt=dyedCloth(false,.002);mt.userData.U.uTint.value.set(0xbdb29a);mt.userData.U.uTrim.value.set(0xbdb29a);return mt;})():   // (unbleached linen: the shell's colour read as glowing white on the draped shirt)
       (()=>{const W=WOOLT[G.mat==='twill'?'twill':'wool'],mt=std({map:W.m,normalMap:W.n,normalScale:new THREE.Vector2(.7,.7),roughness:.93});tintMaterial(mt,0,pal,mats);clothFolds(mt,.002);mt.customProgramCacheKey=()=>'bm-wool';return mt;})();
-    clothTrim(gm,look,M,look.o);gm.userData.U.uNoHose.value=1;gm.side=THREE.DoubleSide;if(!CLOTH)looseMat(gm,SWU,'h');garbClip(gm);garbLegs(gm,0,GARB_TUCK[look.o]||0);clothMat(gm);addMHPart(body,G.id,null,'cloth',false,gm);
+    clothTrim(gm,look,M,look.o);gm.userData.U.uNoHose.value=1;gm.side=THREE.DoubleSide;creaseMat(gm,{linen:1.15,wool:.95,twill:.85,quilt:.4}[G.mat],false,M.J);if(!CLOTH)looseMat(gm,SWU,'h');garbClip(gm);garbLegs(gm,0,GARB_TUCK[look.o]||0);clothMat(gm);addMHPart(body,G.id,null,'cloth',false,gm);
     /* (Build 284, after surviving garments: the Charles de Blois pourpoint, aketons and cotes in period art, and Half Sword's) every draped garment came out of
        the simulation with a wide ragged scoop for a neck, open to the collarbones, which no medieval garment has. A collar piece in the garment's own cloth closes
        it, drawn on the skin itself so it can never gape (a separate shell was tried first and either sank under the skin at the neck or sat on top like a bib): standing round the neck on a doublet or aketon, a low neckband on a shirt or cote */
     if(COLLAR){const HUy=body.material&&body.material.userData.HU,NY=M.J.Neck.y;if(HUy&&HUy.uYoke){const c=gm.userData.U&&gm.userData.U.uTint?gm.userData.U.uTint.value:new THREE.Color(pal[0]);{const l=c.r*.3+c.g*.5+c.b*.2,k=o===1?.8:.66;HUy.uYoke.value.setRGB(lerp(c.r,l,.4)*k,lerp(c.g,l,.4)*k,lerp(c.b,l,.4)*k);}HUy.uYokeY.value.set(NY-.2,NY+((o===4||o===2)?.004:-.04));   /* (Build 285, the player: it read as a turtleneck) the painted cloth only fills the garment's scoop below the base of the neck (a doublet's just reaches it) and is nearer the cloth's own tone; it climbed 1.5–3 cm up the neck in a dark band */}}
-    if(G.belt){const bm=leatherMat.clone();bm.color.setHex(0x94663c);bm.roughness=.92;bm.envMapIntensity=.25;   /* (Build 238: lighter again, it still drew near black) (Build 197: 0x4a2e1c over the leather maps read as a flat black band) */bm.side=THREE.DoubleSide;looseMat(bm,SWU,'h');garbClip(bm);garbLegs(bm,.007,GARB_TUCK[look.o]||0);bm.userData.isBelt=true;if(look.bl){bm.color.setHex(0xa08a5c);bm.roughness=1;bm.userData.cord=1;}   /* (Build 236) a prisoner's shirt is tied with a length of cord, not a leather belt */addMHPart(body,G.belt,null,'belt',false,bm);}}}   /* (Build 198) the belt swings and is pushed off the thighs with the cloth it's on: in a fighting stance the shirt was pushed out over it and only a black patch of it showed at the back */
+    if(G.belt){const bm=leatherMat.clone();bm.color.setHex(0xb98350);bm.roughness=.92;bm.envMapIntensity=.25;   /* (Build 238: lighter again, it still drew near black) (Build 197: 0x4a2e1c over the leather maps read as a flat black band) */bm.side=THREE.DoubleSide;beltIron(bm);looseMat(bm,SWU,'h');garbClip(bm);garbLegs(bm,.007,GARB_TUCK[look.o]||0);bm.userData.isBelt=true;if(look.bl){bm.color.setHex(0xa08a5c);bm.roughness=1;bm.userData.cord=1;}   /* (Build 236) a prisoner's shirt is tied with a length of cord, not a leather belt */addMHPart(body,G.belt,null,'belt',false,bm);}}}   /* (Build 198) the belt swings and is pushed off the thighs with the cloth it's on: in a fighting stance the shirt was pushed out over it and only a black patch of it showed at the back */
   {const hcol=new THREE.Color().setRGB(hc[0]*.42,hc[1]*.36,hc[2]*.33),mt=hairMat(hcol),mtB=hairMat(hcol.clone().multiplyScalar(.85),1.45);
     // hair, beard, brows and lashes are MakeHuman's own (Build 126; the shells and the painted cap are no longer used)
     const pc=new THREE.Color().setRGB(hc[0]*.5,hc[1]*.44,hc[2]*.4);
@@ -6305,7 +6341,7 @@ function surfDetail(m,kind){const pre=m.onBeforeCompile;m.onBeforeCompile=(sh,r)
     rough+=`\nroughnessFactor=clamp(roughnessFactor+sSc*.2,.05,1.);`;}
   if(edge){col+='\ndiffuseColor.rgb*=1.-vSfE;';rough+='\nroughnessFactor=clamp(roughnessFactor+vSfE*.5,.05,1.);';}
   sh.fragmentShader=(edge?'varying float vSfE;\n':'')+'varying vec3 vSfP,vSfN;varying vec2 vSfU;\n'+SURF_GLSL+'\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+col).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+rough).replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+nrm);
-   if(edge&&STEEL_GREY)sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','{float sfL=dot(radiance,vec3(.3,.5,.2));radiance=mix(vec3(sfL),radiance,.4);}\n#include <lights_fragment_end>');};   /* (Build 283) plate mirrors the sky's brightness more than its colour: in shade a helmet was flat saturated blue */
+   if(edge&&STEEL_GREY)sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','{float sfL=dot(radiance,vec3(.3,.5,.2));radiance=mix(vec3(sfL),radiance,.22);}\n#include <lights_fragment_end>');};   /* (Build 283) plate mirrors the sky's brightness more than its colour: in shade a helmet was flat saturated blue */
   const k0=m.customProgramCacheKey.bind(m);m.customProgramCacheKey=()=>k0()+'|sf'+kind;return m;}
 
 /* (Build 176) an acid-etched panel on the blade below the hilt, as on good 15th-century blades: a border line each side, a vine running
@@ -6329,8 +6365,9 @@ function steelDetail(m,key){const pre=m.onBeforeCompile;m.onBeforeCompile=(sh,r)
         return `float sk=${k.toFixed(2)};roughnessFactor=clamp(roughnessFactor*mix(1.,.4+1.15*br,sk)+(bl-.45)*mix(.1,.45,sk),.07,1.);diffuseColor.rgb*=mix(1.,.78+.4*br,sk)-(bl-.45)*mix(.08,.35,sk);`;})()}diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.62,.5,.4),smoothstep(.62,.8,bk)*.5);${key==='blade'?ETCH_GLSL:''} }`)   // spots of old rust and dirt
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     { float hgt=texture2D(uSteelR,vec2(vSP.y*1.6,(vSP.x+vSP.z)*4.)).r*${key==='blade'?'0.':['head','fit','faul','a','slit','b'].includes(key)?'.0003':'.0012'};vec3 dpx=dFdx(-vViewPosition),dpy=dFdy(-vViewPosition);vec3 r1=cross(dpy,normal),r2=cross(normal,dpx);float det=dot(dpx,r1);
-      normal=normalize(abs(det)*normal-sign(det)*(dFdx(hgt)*r1+dFdy(hgt)*r2)); }`);};
-  m.customProgramCacheKey=()=>'steel|'+key;}
+      normal=normalize(abs(det)*normal-sign(det)*(dFdx(hgt)*r1+dFdy(hgt)*r2)); }`);
+  if(STEEL_GREY&&key!=='c')sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>','{float sfL=dot(radiance,vec3(.3,.5,.2));radiance=mix(vec3(sfL)*vec3(.97,1.,1.04),radiance,.3);}\n#include <lights_fragment_end>');   /* (Build 330) blades and heads mirror the light's strength more than its colour, as plate has since Build 283: in shade a longsword reflected warm ground and read as a brass plank */};
+  m.customProgramCacheKey=()=>'steel2|'+key;}
 function mailDetail(m){   // (Build 175: back to the photo-scanned rings; the player preferred them to Build 171's shader rings)
   const pre=m.onBeforeCompile;m.onBeforeCompile=(sh,r)=>{pre.call(m,sh,r);Object.assign(sh.uniforms,GEAR);
   sh.vertexShader='varying vec3 vSP,vMN;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSP=position;vMN=normal;');
@@ -6344,8 +6381,8 @@ function mailDetail(m){   // (Build 175: back to the photo-scanned rings; the pl
     .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mo.r*.55;')
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     { float hgt=mo.r*.0025;vec3 dpx=dFdx(-vViewPosition),dpy=dFdy(-vViewPosition);vec3 r1=cross(dpy,normal),r2=cross(normal,dpx);float det=dot(dpx,r1);
-      normal=normalize(abs(det)*normal-sign(det)*(dFdx(hgt)*r1+dFdy(hgt)*r2)); }`);};
-  m.customProgramCacheKey=()=>'mail-gear4';}
+      normal=normalize(abs(det)*normal-sign(det)*(dFdx(hgt)*r1+dFdy(hgt)*r2)); }`).replace('#include <lights_fragment_end>','{float sfL=dot(radiance,vec3(.3,.5,.2)),ifL=dot(irradiance,vec3(.3,.5,.2));radiance=mix(vec3(sfL),radiance,.25);irradiance=mix(vec3(ifL),irradiance,.45);}\n#include <lights_fragment_end>');};   /* (Build 330) mail in shade was a blue shirt */
+  m.customProgramCacheKey=()=>'mail-gear5';}
 const stumpMat=std({color:0x5a0707,roughness:.35,metalness:.1});
 mailDetail(mailMat);steelDetail(steelMat,'a');steelDetail(steelDark,'b');steelDetail(brassMat,'c');
 const stumpGeo=new THREE.SphereGeometry(1,10,8);
@@ -12458,19 +12495,21 @@ try{const hp=bloom.materialHighPassFilter;const f0=hp.fragmentShader,f1=f0.repla
 composer.addPass(new OutputPass());
 // edge smoothing on the finished image: blades, hafts and limbs no longer stair-step
 let smaa=null;try{smaa=new SMAAPass(innerWidth*renderer.getPixelRatio(),innerHeight*renderer.getPixelRatio());composer.addPass(smaa);if(TOUCH)smaa.enabled=false;}catch(e){console.warn('SMAA unavailable',e);}
-const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},uTime:{value:0},uHurt:{value:0},uZone:{value:0},uDesat:{value:0},uCool:{value:1}},
+const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},uTime:{value:0},uHurt:{value:0},uZone:{value:0},uDesat:{value:0},uCool:{value:1},uCrv:{value:1}},
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`uniform sampler2D tDiffuse;uniform float uTime,uHurt,uZone,uDesat,uCool;varying vec2 vUv;
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float uTime,uHurt,uZone,uDesat,uCool,uCrv;varying vec2 vUv;
   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
   void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;float l=dot(c,vec3(.299,.587,.114));
-    c*=mix(mix(vec3(.98,.99,1.02),vec3(.82,.95,1.1),uCool),mix(vec3(1.05,1.,.94),vec3(1.1,1.,.86),uCool),smoothstep(.1,.72,l));
+    c*=mix(mix(vec3(.98,.99,1.02),vec3(.86,.96,1.08),uCool),mix(vec3(1.03,1.,.96),vec3(1.07,1.,.9),uCool),smoothstep(.1,.72,l));
     c=mix(vec3(l),c,1.-uDesat*.85);
-    c=(c-.5)*1.1+.5;
-    vec2 d=vUv-.5;c*=clamp(1.-dot(d,d)*1.15,0.,1.);
+    /* (Build 330) a filmic S instead of a straight stretch: the tone curve leaves everything in a brown middle; this sets blacks and highlights apart without clipping either, with a little colour back, and the corners darken less */
+    c=clamp(c,0.,1.);c+=c*(1.-c)*(c-.36)*1.35*uCrv;l=dot(c,vec3(.299,.587,.114));c=max(vec3(0.),mix(vec3(l),c,1.+.12*uCrv));
+    vec2 d=vUv-.5;c*=clamp(1.-dot(d,d)*.72,0.,1.);
     if(uHurt>.003){   // (Build 207) hurt: blood closes in from the edges of what you see in ragged blotches, further the worse you are, over a fainter red wash (it was a smooth red rim)
       float bn=vn(vUv*vec2(6.,4.))*.55+vn(vUv*vec2(13.,9.)+3.7)*.3+vn(vUv*vec2(27.,19.))*.15,be=length(d*vec2(1.,.92))*2.+(bn-.5)*.75,bt=1.42-min(uHurt,1.)*.5;   /* (Build 229) it reaches in from the corners and edges only and you can see through it: one hard blow used to fill most of the screen with flat red */
-      c=mix(c,vec3(.45,.02,.02),uHurt*smoothstep(.25,.85,length(d))*.4);c=mix(c,vec3(.3,.012,.01)*(.55+.5*bn),smoothstep(bt,bt+.3,be)*.6);}
+      /* (Build 330) darker and thinner, multiplied over what's behind it like blood on the eye; it lay over the picture as flat pink paint */
+      c*=mix(vec3(1.),vec3(.8,.3,.27),min(1.,uHurt)*smoothstep(.3,.85,length(d))*.7);float bs=smoothstep(bt+.05,bt+.34,be);c=mix(c,c*vec3(.55,.07,.05)+vec3(.055,.002,.001)*bn,bs*.85);}
     c=mix(c,c*vec3(1.25,.62,.45),uZone*.55);
     c+=(hash(vUv*vec2(1733.,977.)+fract(uTime*7.))-.5)*.04;
     gl_FragColor=vec4(c,1.);}`});
