@@ -2,7 +2,7 @@
 import {boot} from './harness.mjs';import fs from 'fs';import {execSync} from 'child_process';
 const OUT=process.env.OUT||'cut',NAME=process.env.NAME||'c';fs.mkdirSync(OUT,{recursive:true});const WEP=process.env.WEP||'longsword',MV=(process.env.MV||'.86,.14,.18,.72').split(',').map(Number),DUR=+(process.env.DUR||.2),T=(process.env.T||'34,38,41,43,45,47,50,56,66').split(',').map(Number);
 const {browser,page,logs,fr,shot}=await (async()=>{const b=await boot({W:330,HH:420,query:'?x'+(process.env.Q||'')});await b.start('duel','arena');return b;})();
-await page.evaluate(async w=>{const g=window.__game,P=g.player;const st=document.createElement('style');st.textContent='body>*:not(canvas):not(:has(canvas)){display:none!important}';document.head.appendChild(st);for(let k=0;k<230;k++)g.logic(1/60);
+await page.evaluate(async w=>{const g=window.__game,P=g.player;const st=document.createElement('style');st.textContent='#hud,#prompt,#lock,.panel,body>div{visibility:hidden!important}canvas{visibility:visible!important}';document.head.appendChild(st);for(let k=0;k<230;k++)g.logic(1/60);
   for(const f of g.fighters)if(f!==P){f.think=()=>{};f.pos.x+=40;}for(const s of ['head','body','arms','legs'])P.unequip&&P.unequip(s);window.__relook(P,Object.assign({},P.look,{b:0,o:1,ft:1,bl:0}));
   if(P.sword.def.id!==w){g.spawnWeaponLoot(g.WEAPONS[w],P.pos.x,P.pos.z);g.pickUp(P,g.loot[g.loot.length-1]);}for(let k=0;k<40;k++)g.logic(1/60);g.input.locked=false;},WEP);
 await new Promise(r=>setTimeout(r,3000));const files=[];let i=0;
