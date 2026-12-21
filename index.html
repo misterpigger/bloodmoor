@@ -4942,7 +4942,7 @@ function makeEnv(stops){const c=mkCanvas(256,128),g=c.getContext('2d');const gr=
 const LIGHTS={
   dusk:{crv:.25,fog:0x34405c,dens:.03,top:0x0a1230,mid:0x26355c,hor:0x6e5a6c,glow:0xd2804e,glowDir:[.55,0,-.84],stars:1,hs:0x7383a6,hg:0x2e2720,hi:.8,sun:0xb6c4ee,si:1.45,dir:[-.45,.62,.64],moon:true,exp:1.25,cool:1,halo:.22,
     env:[[0,'#0c1530'],[.4,'#2c3c66'],[.5,'#9a6c5a'],[.53,'#2a2218'],[1,'#0e0b08']]},
-  day:{fire:.09,fog:0xd6cdbb,dens:.0055,top:0x3f6fae,mid:0x8fb0cf,hor:0xe2d6bf,glow:0xfff0cc,glowDir:[.42,.55,-.7],stars:0,hs:0xa3bccb,hg:0x8f7a5e,hi:.52,sun:0xffe4c4,si:4.5,dir:[.52,.5,-.62],moon:false,exp:1.0,cool:.75,halo:.008,shR:19,shMap:4096,
+  day:{fire:.03,fog:0xd6cdbb,dens:.0055,top:0x3f6fae,mid:0x8fb0cf,hor:0xe2d6bf,glow:0xfff0cc,glowDir:[.42,.55,-.7],stars:0,hs:0xa3bccb,hg:0x8f7a5e,hi:.52,sun:0xffe4c4,si:4.5,dir:[.52,.5,-.62],moon:false,exp:1.0,cool:.75,halo:.008,shR:19,shMap:4096,
     env:[[0,'#5a7cae'],[.42,'#b8c6d6'],[.5,'#e6dcc6'],[.53,'#9c8664'],[1,'#5a4a34']]},
 };
 LIGHTS.sea={fog:0x7f8b94,dens:.011,top:0x4d5d6e,mid:0x7c8a98,hor:0xa9b1b6,glow:0xd8dde0,glowDir:[.3,.35,-.8],stars:0,hs:0x9aa8b8,hg:0x3a3d3a,hi:1.05,sun:0xe2e8ec,si:1.7,dir:[.35,.75,-.5],moon:false,exp:1.0,cool:.95,halo:.015,shR:14,shMap:2048,
@@ -4956,7 +4956,7 @@ LIGHTS.mill={crv:.6,fog:0x2c261e,dens:.008,top:0x3f6fae,mid:0x8fb0cf,hor:0xe2d6b
 LIGHTS.crypt={crv:.5,fog:0x1a120b,dens:.042,top:0x050404,mid:0x050404,hor:0x050404,glow:0x000000,glowDir:[0,1,0],stars:0,hs:0x566482,hg:0x15171c,hi:.055,sun:0x000000,si:0,dir:[.2,.9,.2],moon:false,exp:1.3,cool:.62,halo:.06,shR:10,shMap:1024,
   env:[[0,'#060505'],[.5,'#100c0a'],[1,'#050404']]};
 LIGHTS.cryptDeep={...LIGHTS.crypt,fog:0x0a0e16,dens:.036,hs:0x5c6a86,hg:0x12141a,hi:.065,cool:.9,env:[[0,'#06080c'],[.5,'#0c1018'],[1,'#040506']]};
-LIGHTS.yard={...LIGHTS.day,hs:0xb9c6d2,hg:0xcabfae,hi:.6,sun:0xfff3e2,si:4.9,cool:.22,exp:1.04,fog:0xd9d6cf,fire:.06};   /* (Build 271) the Yard's own daylight: a whiter sun, far less of the orange grade, and the pale ground's light thrown back up under the hoarding and onto the lower walls */
+LIGHTS.yard={...LIGHTS.day,hs:0xb9c6d2,hg:0xcabfae,hi:.6,sun:0xfff3e2,si:4.9,cool:.22,exp:1.04,fog:0xd9d6cf,fire:.012};   /* (Build 271) the Yard's own daylight: a whiter sun, far less of the orange grade, and the pale ground's light thrown back up under the hoarding and onto the lower walls */
 for(const k in LIGHTS)LIGHTS[k].envTex=makeEnv(LIGHTS[k].env);
 const MAPS={
   village:{name:'Bloodmoor village',build:()=>buildWorld(),MAP:74,arena:0,zoneR:80,spawn:[6,52],spacing:11,lootR:66,loot:44,fighters:12,light:'dusk'},
@@ -5478,7 +5478,10 @@ function randomLook(){const r=Math.random(),q=()=>Math.random();return {o:r<.18?
 const GAITW=!/[?&]nogaitw/.test(location.search),GAIT_P=Object.assign({wide:.045,sway:.02,dip:.022,yaw:.07,roll:.03},(()=>{try{return JSON.parse(decodeURIComponent((location.search.match(/[?&]gaitp=([^&]+)/)||[])[1]||'{}'));}catch(e){return {};}})());   // (Build 265) the walk's weight: feet apart (m a side), hip sway (m), dip (m), hip turn and roll (rad); ?gaitp={json}, ?nogaitw
 const LEG_SOFT=/[?&]nolegsoft/.test(location.search)?null:[+(new URLSearchParams(location.search).get('ls0')||.92),+(new URLSearchParams(location.search).get('ls1')||.985)],STEP_ST=+(new URLSearchParams(location.search).get('stepst')||.15),STEP_SL=+(new URLSearchParams(location.search).get('stepsl')||1);const LOOSE=!/[?&]noloose/.test(location.search),LOOSE_DIP=+((location.search.match(/[?&]ldip=([\d.]+)/)||[])[1]||.1),MEAS=+((location.search.match(/[?&]meas=([\d.]+)/)||[])[1]||.3);
 const FEET_CAP=!/[?&]nofeetcap/.test(location.search),FEET_W=(()=>{const m=location.search.match(/[?&]feetw=([\d.,]+)/);return m?m[1].split(',').map(Number):[.42,.24,.5];})();
-const CALM=/[?&]calm\b/.test(location.search);   /* (Build 329, test switch ?calm) the body follows a swing less: the player found the trunk thrown about by every cut */
+function _qlow(k,d){const m=location.search.match(new RegExp('[?&]'+k+'=([\\d.]+)'));return m?+m[1]:d;}
+const smooth01=u=>{u=u<0?0:u>1?1:u;return u*u*(3-2*u);};
+const OFF_LOW=_qlow('offlow',1);
+const CALM=!/[?&]nocalm\b/.test(location.search);   /* (Build 330: on by default; ?nocalm is the old way) (Build 329, test switch ?calm) the body follows a swing less: the player found the trunk thrown about by every cut */
 const SW_TW=+((location.search.match(/[?&]swtw=([\d.]+)/)||[])[1]||(CALM?.36:.6));   /* (Build 278) the shoulders turn into a cut at most ~34 degrees (was 60, with the hips adding 45 more) */
 const BODY_GAP=/[?&]bgap=([\d.]+)/.test(location.search)?+RegExp.$1:.8;   /* (Build 276) two standing men's centres come no nearer than this (was .6 m: leaning in with fists they stood inside each other) */
 const TEMPER=!/[?&]notemper\b/.test(location.search);function temperOf(f){const A=f.ai;if(!A.temper){const r=Math.random()+((A.aggr||1)-1)*.4;A.temper=r>.68?'hot':r<.32?'wary':'steady';}return A.temper;}   /* (Build 309) */
@@ -6971,7 +6974,7 @@ Object.assign(HANDLING,{   // (Build 205)
 });
 const handling=d=>HANDLING[d.id]||HANDLING.longsword;
 // mass felt at the hand, kg: the weapon's weight, more for a head-heavy one (an axe or mace head is far out on the haft)
-let TIP_BRK=+(new URLSearchParams(location.search).get('brk')??150),TIP_REL=+(new URLSearchParams(location.search).get('trel')??.6),TIP_RET=+(new URLSearchParams(location.search).get('tret')??.45);   /* Build 230: see Sword.step */
+let TIP_BRK=+(new URLSearchParams(location.search).get('brk')??230),TIP_REL=+(new URLSearchParams(location.search).get('trel')??.6),TIP_RET=+(new URLSearchParams(location.search).get('tret')??.7);   /* Build 230: see Sword.step */
 const smooth=x=>x*x*(3-2*x);
 const WMASS={rock:1.6,skull:.8,bone:.4,candlestand:3.0,cudgel:1.5,pitchfork:1.7,billhook:1.2,rustsword:1.15,knightsword:1.15,giltmace:2.7,chest:5.5,knife:.45,brokenBottle:.4,cleaver:.9,mug:.7,bottle:.6,stool:2.3,poker:1.0,arming:1.15,longsword:1.6,greatsword:3.2,axe:2.7,mace:2.7,spear:2.0,falchion:1.3,rondel:.4,warhammer:2.5,poleaxe:4.3,glaive:2.4,fists:.25,legLimb:3,armLimb:1.6,plank:1.6,stave:1,board:.9};
 const SLOT_NAME={head:'Head',body:'Body',arms:'Arms',legs:'Legs'};
@@ -9670,6 +9673,9 @@ class Fighter{
        the elbow has no one place to be, so it whipped round 10-30 cm a frame. It is pushed out forward, the way the arm would hold it */
     if(this.sword&&this.sword.def.kind!=='fist'&&HAND_MIN>0&&!this.throwHold&&this.throwT<0){const sm=this.mainArm==='L'?this.shL:this.shR;if(sm){const mn=HAND_MIN*(this.armLen[0]+this.armLen[1]);
       _v.subVectors(out,sm);const d=_v.length();if(d<mn){this.fwd(_hmF);if(d<1e-4)_v.copy(_hmF);else _v.multiplyScalar(1/d);_v.lerp(_hmF,clamp(1-d/mn,0,1)*.5).normalize();out.copy(sm).addScaledVector(_v,mn);}}}
+    /* (Build 330) and so does the other hand on a two-hander: carried to the far shoulder it was crammed within 15 cm of its own shoulder, an arm can't fold that tight, and elbow and wrist flung each other about 8 times a second */
+    if(OFF_MIN>0&&this.sword&&twoH(this.sword.def)&&this.sword.def.kind!=='spear'&&!this.throwHold&&this.throwT<0&&!((this._shW||0)>.3)){const so=this.mainArm==='L'?this.shR:this.shL;if(so){const mn=OFF_MIN*(this.armLen[0]+this.armLen[1]);
+      _v.copy(out).addScaledVector(this.sword.axis,this.sword.def.kind==='axe'?lerp(-.22,this.sword.def.grip2,this._axS||0):this.sword.def.grip2).sub(so);const d=_v.length();if(d<mn){this.fwd(_hmF);const q=1-d/mn;if(d>1e-4)_v.multiplyScalar(1/d);else _v.copy(_hmF);_v.lerp(_hmF,.35+.5*q).normalize();out.addScaledVector(_v,(mn-d)*Math.min(1,q*4+.3));}}}
     return out;
   }
   throwAim(out){if(this.isPlayer)return aimPoint(out).sub(this.sword.H).normalize();const cp=Math.cos(this.pitch);return out.set(Math.sin(this.yaw)*cp,Math.sin(this.pitch)+.08,Math.cos(this.yaw)*cp).normalize();}
@@ -10676,7 +10682,7 @@ class Fighter{
           const reach=this.armLen[0]+this.armLen[1],dd=_t2.distanceTo(shO),onH=dd<reach+(this.offOn===false?.04:.2)&&!((this._gb?.o||0)>(this.offOn===false?1.35:1.75));   /* (Build 152: and lets go rather than fold the wrist back past 100°, retaking it under 77°) */this.offOn=onH&&!((this._shW||0)>.5);
           this.offW=clamp((this.offW??1)+(this.offOn?7:-5)*dt,0,1);const w=this.offW*this.offW*(3-2*this.offW);
           if(w<1){_og.copy(this.chest).addScaledVector(_f,.26).addScaledVector(_r,-.2*sgn).addScaledVector(Y_AXIS,.02);if((this._shW||0)>.01&&this.lamp)_og.lerp(_pl.copy(this.chest).addScaledVector(_f,.36).addScaledVector(_r,-.3*sgn).addScaledVector(Y_AXIS,-.04),this._shW);if(cwO>.01&&s.def.kind!=='fist'){_pl.copy(shO).addScaledVector(Y_AXIS,-.5).addScaledVector(_f,.07+(this.armSw||0)*sgn*.13).addScaledVector(_r,-.05*sgn);_og.lerp(_pl,cwO*cwO*(3-2*cwO));}_t2.lerpVectors(_og,_t2,w);}
-          {const kO=this._kO||0,hHi=this._hHi??1;_t1.copy(shO).addScaledVector(Y_AXIS,-.7+(.15*hHi-.2*(1-hHi))*kO).addScaledVector(_r,-(.55-.45*kO)*sgn).addScaledVector(_f,-.2+(.25+.45*hHi)*kO);const hUo=HAND_FIRST?clamp((s.H.y-shO.y)/.3,0,1)*ELB_UP:0;if(hUo>0){_hv5.copy(shO).addScaledVector(_r,-.6*sgn).addScaledVector(_f,.15).addScaledVector(Y_AXIS,-.05);_t1.lerp(_hv5,hUo);}}this.physPole(this.mainArm==='R'?'L':'R',_t1,dt,w>.5);poleSafe(shO,_t2,_t1,-sgn,_f,_r);poleWall(this,'O',shO,_t2,_t1,dt);
+          {const kO=this._kO||0,hHi=this._hHi??1,lwO=smooth01((shO.y-_t2.y-.1)/.35)*OFF_LOW;   /* (Build 330) with the hands low the off elbow hangs down and back by the ribs: at the end of a cut it stood straight out to the side like a wing */_t1.copy(shO).addScaledVector(Y_AXIS,-.7+(.15*hHi-.2*(1-hHi))*kO+.1*lwO).addScaledVector(_r,-Math.max(.1,.55-.45*kO-.25*lwO)*sgn).addScaledVector(_f,-.2+(.25+.45*hHi)*kO*(1-.6*lwO)-.45*lwO);const hUo=HAND_FIRST?clamp((s.H.y-shO.y)/.3,0,1)*ELB_UP:0;if(hUo>0){_hv5.copy(shO).addScaledVector(_r,-.6*sgn).addScaledVector(_f,.15).addScaledVector(Y_AXIS,-.05);_t1.lerp(_hv5,hUo);}}this.physPole(this.mainArm==='R'?'L':'R',_t1,dt,w>.5);poleSafe(shO,_t2,_t1,-sgn,_f,_r);poleWall(this,'O',shO,_t2,_t1,dt);
           if(w>.5)gripBest(this,'o',B,offS,_t2,s.edge,_rvA,_t1,this.armLen,1,s.def.kind!=='fist',dt);
           else{_hv.copy(_f).addScaledVector(Y_AXIS,.3).normalize();_ogu.copy(_r).multiplyScalar(sgn).add(Y_AXIS).normalize();gripHand(B,offS,_t2,_hv,_ogu,_t1,this.armLen,1.3);}}}
       s.sync();
@@ -10899,6 +10905,7 @@ function forearmRoll(B,side,qHand){const F=B[side+'ForeArm'],Hd=B[side+'Hand'];i
   ud._ptw=tw;ud._prl=roll;ud._prT=FR_TICK;if(Math.abs(roll)>1e-3){_fq.setFromAxisAngle(_fa,roll);F.quaternion.multiply(_fq);F.updateWorldMatrix(false,false);}
   const W=window.__wstat;if(W){W.n++;W.raw+=Math.abs(tw);W.res+=Math.abs(tw-roll);if(Math.abs(tw-roll)>.9)W.bad++;if(Math.abs(tw)>.9)W.rawBad++;}
   return tw-roll;}
+const _ghP=new THREE.Vector3();   /* (Build 330: each pass goes half way to its new answer, or two passes could trade places for ever) */
 function gripHand(B,side,grip,E,A,pole,lens,curl,wrap){
   // hand bone axes at rest: fingers along -X (right) / +X (left), palm toward -Y, thumb toward +Z
   _gz.copy(A).normalize();
@@ -10913,7 +10920,7 @@ function gripHand(B,side,grip,E,A,pole,lens,curl,wrap){
       // (Build 128) the hand carries on the forearm's line and the haft lies diagonally across the palm, as a real sword grip does; the
       // wrist only bends when the haft would run along the fingers (under 55°) or back past square (over 100°). Before, the fingers were
       // always square to the haft, so the wrist bent by whatever angle the blade made with the forearm: the hand drooped like a limp wrist
-      _ge.subVectors(_gw,_gx);if(_ge.lengthSq()<1e-6)_ge.copy(E);_ge.normalize();_gz.copy(A).normalize();_gF.copy(_ge);
+      _ge.subVectors(_gw,_gx);if(_ge.lengthSq()<1e-6)_ge.copy(E);_ge.normalize();if(pass>0&&GH_DAMP>0){_ge.lerp(_ghP,GH_DAMP).normalize();}_ghP.copy(_ge);_gz.copy(A).normalize();_gF.copy(_ge);
       {const c=_ge.dot(_gz),cc=clamp(c,-.42,.64);if(cc!==c){_gy.copy(_ge).addScaledVector(_gz,-c);if(_gy.lengthSq()<1e-6)_gy.copy(E).addScaledVector(_gz,-E.dot(_gz));_gy.normalize();_ge.copy(_gy).multiplyScalar(Math.sqrt(1-cc*cc)).addScaledVector(_gz,cc);}}
       /* Build 151: the wrist turns the knuckles toward the edge (up to 34°), so when the blade's edge rolls the hand goes with it instead of the grip
          spinning inside a still fist (the "rug burn" in a committed swing); past that the edge is held by rollLimit */
@@ -10942,7 +10949,7 @@ let _gripBend=0;const _gbQ0=new THREE.Quaternion(),_gbQ1=new THREE.Quaternion(),
    out to the side and low (a swing at the edge of the aim box) the hand lay almost on the line to the pole, and the elbow's plane swung
    round with every centimetre the hand moved: the elbow jumped 10-40 cm a frame and the arm whipped round. The shortfall is made up along
    a fixed down-out-back direction square to the arm, so it never flips */
-let HAND_MIN=.45;try{const m=location.search.match(/[?&]handmin=([\d.]+)/);if(m)HAND_MIN=+m[1];}catch(e){}const _hmF=new THREE.Vector3();
+const OFF_MIN=_qn('offmin',.55),GH_DAMP=_qn('ghd',.5);let HAND_MIN=.45;try{const m=location.search.match(/[?&]handmin=([\d.]+)/);if(m)HAND_MIN=+m[1];}catch(e){}const _hmF=new THREE.Vector3();
 let POLE_MIN=.22;try{const m=location.search.match(/[?&]polemin=([\d.]+)/);if(m)POLE_MIN=+m[1];}catch(e){}
 const _ps1=new THREE.Vector3(),_ps2=new THREE.Vector3(),_ps3=new THREE.Vector3();
 function poleSafe(sh,hand,pole,sg,f,r){if(!POLE_MIN)return pole;const d=_ps1.subVectors(hand,sh);const L=d.length();if(L<1e-4)return pole;d.multiplyScalar(1/L);
@@ -10965,6 +10972,7 @@ function poleWall(f,key,sh,hand,pole,dt){if(!window.__pw||!f.armLen)return;   /*
   let want=0;if(badA(st[key])||badA(0)){want=st[key];for(const t of [0,.45,-.45,.9,-.9,1.4,-1.4,2,-2,2.7,-2.7]){if(!badA(t)){want=t;break;}}}
   st[key]+=clamp(want-st[key],-dt*7,dt*7);if(Math.abs(st[key])<1e-3)return;
   _pwQ.setFromAxisAngle(d,st[key]);const al2=_pw4.subVectors(pole,sh).dot(d);_pw4.addScaledVector(d,-al2).applyQuaternion(_pwQ);pole.copy(sh).addScaledVector(d,al2).add(_pw4);}
+const GB_OLD=/[?&]gbold\b/.test(location.search),GB_WAIT=.45;
 function gripBest(f,key,B,side,grip,E,A,pole,lens,curl,wrap,dt){
   if(window.__noGB||(f&&!f.isPlayer&&!f.remote))return gripHand(B,side,grip,E,A,pole,lens,curl,wrap);   /* (Build 188) only people's own hands search for the best grip: for bots it was a fifth of the frame in an 8 v 8 */   /* (Build 182: far away, the first grip will do) */
   const st=f._pth||(f._pth={});let th=st[key]||0;
@@ -10984,12 +10992,12 @@ function gripBest(f,key,B,side,grip,E,A,pole,lens,curl,wrap,dt){
      hand turned ~3° every frame even holding still; now it only goes home when home is as good, only moves for a clear gain, slower, and
      never more than 1.3 rad round) */
   const TG=st.tg||(st.tg={}),tk=TG[key]||(TG[key]={t:0,next:0});best=tk.t;
-  if(simTime>=tk.next||s0.p>.01){tk.next=simTime+.2;const sT=Math.abs(tk.t-th)<1e-3?s0:score(tk.t);let bt=tk.t,bvv=sT.v;
-    if(sT.r>.25||sT.p>.004){for(const d of [-.9,-.45,.45,.9]){const t=clamp(tk.t+d,-1.3,1.3);const sc=score(t);if(sc.v<bvv-.1){bvv=sc.v;bt=t;}}}
+  if(simTime>=tk.next||(s0.p>.02&&simTime>=tk.next-GB_WAIT*.55&&!GB_OLD)||(GB_OLD&&s0.p>.01)){tk.next=simTime+(GB_OLD?.2:GB_WAIT);   /* (Build 330) one decision at a time. With a forearm near his own chest this searched again every frame, and each try, starting from a slightly different arm, chose another way round (.45, -.45, -1.3...): the off arm shook as it chased them, up to 9 cm a frame at the edge of the aim box */const sT=Math.abs(tk.t-th)<1e-3?s0:score(tk.t);let bt=tk.t,bvv=sT.v;
+    if(sT.r>.25||sT.p>.004){for(const d of [-.9,-.45,.45,.9]){const t=clamp(tk.t+d,-1.3,1.3);const sc=score(t);if(sc.v<bvv-(GB_OLD?.1:Math.abs(d)>.5?.3:.2)){bvv=sc.v;bt=t;}}}
     else if(Math.abs(tk.t)>.02&&_gbS.distanceTo(grip)>0&&(tk.hp?tk.hp.distanceTo(grip)>.35:false)){const h0=score(0);if(h0.r<.2&&h0.p<.001)bt=0;}   /* (home again only once the hand has moved well away from where it turned) */
     if(bt!==tk.t||!tk.hp)(tk.hp||(tk.hp=V())).copy(grip);
     tk.t=bt;best=bt;}
-  const rate=s0.p>.004?6:2.5;th+=clamp(best-th,-rate*dt,rate*dt);st[key]=th;reset();rot(th);_gripBend=0;const res=gripHand(B,side,grip,E,A,_gbP,lens,curl,wrap);(f._gb||(f._gb={}))[key]=_gripBend;return res;}
+  if(GB_OLD){const rate=s0.p>.004?6:2.5;th+=clamp(best-th,-rate*dt,rate*dt);}else{const V=st.v||(st.v={}),w=s0.p>.004?9:6;let v=V[key]||0;const h=Math.min(dt,.05);v=(v+w*w*(best-th)*h)/(1+2*w*h+w*w*h*h);v=clamp(v,-3.5,3.5);th+=v*h;V[key]=v;}   /* (eased in and out, not started and stopped dead) */st[key]=th;reset();rot(th);_gripBend=0;const res=gripHand(B,side,grip,E,A,_gbP,lens,curl,wrap);(f._gb||(f._gb={}))[key]=_gripBend;return res;}
 
 function ik2(up,lo,target,pole,a,c,soft){
   up.updateWorldMatrix(true,false);_iS2.setFromMatrixPosition(up.matrixWorld);
