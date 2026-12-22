@@ -1,0 +1,4 @@
+// what is drawn at a screen point (PT=x,y in 0..1). MODE MAP
+import {boot} from './harness.mjs';
+const {page,start,tick,fr}=await boot({W:480,HH:270,query:'?x'+(process.env.Q||'')});await start(process.env.MODE||'duel',process.env.MAP||'colosseum');await fr(1);await tick(260);await fr(1);
+console.log(await page.evaluate((pts)=>{const g=window.__game,T=g.THREE,out=[];const rc=new T.Raycaster();for(const p of pts){rc.setFromCamera(new T.Vector2(p[0]*2-1,1-p[1]*2),g.camera);rc.layers.enableAll();const H=rc.intersectObjects(g.scene.children,true).filter(h=>h.object.visible).slice(0,3);for(const h of H){let o=h.object,c=[];while(o&&c.length<7){c.push((o.name||o.type)+(o.userData&&Object.keys(o.userData).length?JSON.stringify(Object.keys(o.userData)).slice(0,60):''));o=o.parent;}out.push(p+' d='+h.distance.toFixed(2)+' '+c.join(' < '));}}return out.join('\n');},JSON.parse(process.env.PT||'[[0.2,0.78],[0.15,0.92],[0.08,0.95]]')));process.exit(0);

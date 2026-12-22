@@ -8,8 +8,9 @@ export function composure(f){
    (1-.42*sat(f.bal.length()/.28)-.26*sat(f.stagger/.38))
 }
 export function wound(value,poise){
- const excess=Math.max(0,value-14)
- return value-poise*(excess-29*Math.tanh(excess/29))
+ // (Build 332) a truly good blow still fells a fresh man: the give starts later and saturates higher than it did (14 and 29)
+ const excess=Math.max(0,value-22)
+ return value-poise*(excess-44*Math.tanh(excess/44))
 }
 export function answer(f,other,now,load){
  const a=f.ai,m=f.duel

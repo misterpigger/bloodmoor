@@ -19,6 +19,7 @@ const inc={};for(let i=0;i<smp.length;i++){let id=smp[i];const seen=new Set();wh
 const alive=await page.evaluate(()=>window.__game.fighters.filter(f=>f.alive).length+'/'+window.__game.fighters.length);
 console.log(`${mode}@${map} ${TN}: ${Math.round(wall/SECS)} ms of work per simulated second; alive ${alive}`);
 console.log('--- self');for(const [k,v] of Object.entries(tot).sort((a,b)=>b[1]-a[1]).slice(0,+(process.env.TOP||45)))console.log((v/all*100).toFixed(1).padStart(5)+'%  '+k);
+{const L={};for(const n of profile.nodes)for(const p of n.positionTicks||[]){const k=(n.callFrame.functionName||'?')+' '+n.callFrame.url.split('/').pop()+':'+p.line;L[k]=(L[k]||0)+p.ticks;}const T=Object.values(L).reduce((a,b)=>a+b,0);console.log('--- lines');for(const [k,v] of Object.entries(L).sort((a,b)=>b[1]-a[1]).slice(0,+(process.env.TOPL||40)))console.log((v/T*100).toFixed(2).padStart(6)+'%  '+k);}
 console.log('--- inclusive');for(const [k,v] of Object.entries(inc).sort((a,b)=>b[1]-a[1]).slice(0,+(process.env.TOPI||60)))console.log((v/all*100).toFixed(1).padStart(5)+'%  '+k);
 // callers of the matrix work: attribute each sample under updateMatrixWorld/updateWorldMatrix/getWorldPosition to the nearest index.html-named ancestor
 const MX=new Set((process.env.MXF||'updateMatrixWorld,updateWorldMatrix,multiplyMatrices,updateMatrix,getWorldPosition,getWorldQuaternion,compose,decompose').split(','));const own={};
