@@ -16,7 +16,7 @@ export async function boot({W=800,HH=450,query='',render=true}={}){
       if(u.pathname.includes('peerjs'))return route.fulfill({path:path.join(NM,'peerjs/dist/peerjs.min.js'),contentType:'application/javascript'});
       const f=path.join(NM,'three',u.pathname.replace(/^\/npm\/three@[0-9.]+\//,''));return fs.existsSync(f)?route.fulfill({path:f,contentType:'application/javascript'}):route.fulfill({status:404});}
     if(u.host.includes('fonts.'))return route.fulfill({status:200,body:'',contentType:'text/css'});
-    if(u.host==='local.test'){if(u.pathname==='/')return route.fulfill({body:'<!doctype html><html><head><meta charset="utf-8"></head><body>'+fs.readFileSync(path.join(ROOT,'index.html'),'utf8')+'</body></html>',contentType:'text/html'});return route.fulfill({path:path.join(ROOT,decodeURIComponent(u.pathname))});}
+    if(u.host==='local.test'){if(u.pathname==='/')return route.fulfill({body:'<!doctype html><html><head><meta charset="utf-8"></head><body>'+fs.readFileSync((process.env.INDEX||path.join(ROOT,'index.html')),'utf8')+'</body></html>',contentType:'text/html'});return route.fulfill({path:path.join(ROOT,decodeURIComponent(u.pathname))});}
     return route.abort();});
   await page.goto('http://local.test/'+query,{waitUntil:'domcontentloaded',timeout:200000});
   await page.waitForFunction(()=>window.__game&&window.__game.state==='attract',null,{timeout:200000});

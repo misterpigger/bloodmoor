@@ -179,3 +179,45 @@ Scanned and modelled props and scenery from [Poly Haven](https://polyhaven.com),
 
 ## The Yard (Build 270)
 Poly Haven (CC0, polyhaven.com): Painted Plaster Wall, Dirt Floor, Rocky Trail, Rough Wood, Wood Planks Grey, Roof Tiles 14.
+
+- Blade contact variants (`sfx/bladeMeet-*.mp3`) edited from [Medieval Sound Effects – Weapon Impacts](https://opengameart.org/content/medieval-sound-effects-weapon-impacts) by Still North Media, CC0.
+
+Field Trials 414 uses cello section samples from Versilian Studios Chamber Orchestra 2 Community Edition (CC0), https://github.com/sgossner/VSCO-2-CE, in the two original score studies.
+
+Field Trials 415 blade contact samples are edited from Starninjas, “20 Sword Sound Effects – Attacks and Clashes” (CC0), https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes. The three mixes use different source strikes, time stretching, filtering and damping.
+
+Field Trials 416 features twelve original map arrangements using the instruments listed above and the Versilian Studios Chamber Orchestra 2 Community Edition cello section (CC0), https://github.com/sgossner/VSCO-2-CE.
+
+## Field Trials 417 — music
+
+New instrumental arrangements of sixteenth-century tunes. Some of the source settings and harmonizations are later editions. Scores and MIDI transcriptions from the [Mutopia Project](https://www.mutopiaproject.org/), released under CC0 by the respective typesetters. The arrangements use the sampled harp, organ and VSCO 2 CE strings credited above.
+
+- Mill and menu — Luis de Milán, Pavana II (MilanL/milan-pavan2)
+- Tavern — Vincenzo Galilei, Saltarello (GalileiV/saltarello)
+- Village — Thoinot Arbeau, Belle qui tiens ma vie (ArbeauT/Orch/belle)
+- Crypt — Matthias Greiter, Old 113th (GreiterM/old_113th)
+- Mutiny and Pit — John Dowland, Come Again and Unquiet Thoughts (DowlandJ/ALS17 and ALS1)
+- Road — O Mistress Mine, melody from Thomas Morley's Consort Lessons, 1599 (MorleyT/O_Mistress_Mine)
+- Raid — Josquin des Prez, El grillo (PresJd/Grillo)
+- Yard — Louis Bourgeois, Old 100th (BourgeoisL/Old100)
+- Arena and Breach — Martin Luther, Ein feste Burg and Luther (LutherM/ein_feste_burg and LutherM/luther)
+- Parish — Clément Janequin, Le chant des oiseaux (JanequinC/Oyseaux-Endfassung)
+
+Field Trials 418 uses the above melodies in new combat arrangements with sampled field drums, plucked strings, organ and bowed bass. The menu retains the 417 reprise.
+
+Field Trials 419 replaces the map arrangements with twelve original battle cues. The new cues use horn, spiccato cello and violin, tremolo violin, sustained cello and bass drum samples from [Versilian Studios Chamber Orchestra 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) (CC0), alongside the existing drum samples. The menu retains the Milán arrangement.
+
+Field Trials 420 replaces ten of those cues. Raid, Colosseum and the menu retain their previous arrangements. The new arrangements also use the harp, organ, bells, psaltery and hand percussion samples in the music collection credited above.
+
+Movement references include the order of supports in [NHS Falls](https://www.nhs.uk/conditions/falls/) and the discussion of compliant constraints in [Macklin, Müller and Chentanez, XPBD](https://matthias-research.github.io/pages/publications/XPBD.pdf). The game uses its own iterative position solver with damped corrections.
+
+### Field Trials 421
+
+The combat pieces are new interpretations for Bloodmoor. They use modern sampled instruments as stand-ins for period ensembles. Mutiny uses an original rowing call and response. The Crypt quotes the traditional Dies irae. Tavern, Road, Village and Parish use the Galilei, Morley, Arbeau and Dowland sources listed above. Additional snare, trumpet, trombone, violin and bassoon recordings come from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) under CC0.
+
+The following sound effects are by [ElevenLabs](https://elevenlabs.io/), from the free [Ship](https://elevenlabs.io/sound-effects/ship) and [Crowd](https://elevenlabs.io/sound-effects/crowd) sound libraries, trimmed, filtered and levelled for this game.
+
+- Tackle and rigging — PlSdifq7BlTdKx6QYXIj and xIjbPVbBgYx3OowEMee1
+- Arena gasp — iFY0cIYpQYvQem3NJL0U
+
+The listening reel includes the ship tackle and the Arena gasp mixed with the existing stadium crowd. In a fight these play in response to events.
