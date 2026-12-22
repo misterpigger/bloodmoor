@@ -1,0 +1,71 @@
+const sat=x=>Math.min(1,Math.max(0,x));
+export function pressure(f,list,h){
+ const m=f.duel;
+ let near=0,frame=0,crowd=0;
+ for(const b of list){
+  if(b===f||!b.alive||b.ragdoll||Math.abs(b.pos.y-f.pos.y)>1.1)continue;
+  const x=b.pos.x-f.pos.x,z=b.pos.z-f.pos.z,r=x*x+z*z;
+  if(r>7.84)continue;
+  const d=Math.sqrt(r),front=(m.front.x*x+m.front.z*z)/Math.max(.01,d);
+  if(d<1.95)crowd++;
+  frame=Math.max(frame,sat((2.5-d)/1.65)*sat(front+.83));
+  near=Math.max(near,sat((1.24-d)/.63)*sat((front-.15)*1.6));
+ }
+ m.near=(m.near||0)+(near-(m.near||0))*(1-Math.exp(-h*(near>m.near?23:10)));
+ m.frame=(m.frame||0)+(sat(frame+(crowd>1?.23:0))-(m.frame||0))*(1-Math.exp(-h*5));
+ // Back off the drive component without removing lateral motion.
+ if(m.near>.1&&!f.wrestler&&!f.grabMode){
+  const k=Math.max(0,m.force.dot(m.front))*m.near*.09;
+  m.force.addScaledVector(m.front,-k);
+ }
+}
+export function fold(f,p){
+ const m=f.duel;
+ if(!m?.near||f.throwHold||f.throwT>=0||f.sword?.stuck||f.sword?.def.kind==='fist')return;
+ const x=p.x-f.chest.x,z=p.z-f.chest.z;
+ const reach=x*m.front.x+z*m.front.z;
+ const amount=Math.max(0,reach-.255)*m.near*(f.thrust?.36:.74);
+ const side=x*m.side.x+z*m.side.z;
+ const sign=f.mainArm==='L'?-1:1;
+ p.addScaledVector(m.front,-amount).addScaledVector(m.side,sign*Math.min(.086,amount*.65)*sat(1-Math.abs(side)/.29));
+}
+
+// Resolve crowding through footwork. Keep a chosen exit through the
+// recovery so two flanking opponents do not mirror each other's turns.
+export function makeRoom(f,t,wish,list,now,pit,unsafe){
+ const m=f.duel,a=f.ai;
+ if(!m||f.wrestler||f.grabMode||f.offG?.grab||f.dummy)return;
+ if(now>=(a.readSpace??0)){
+  a.readSpace=now+.116;
+  let left=0,right=0;
+  for(const other of list){
+   if(other===t||other===f||!other.alive||other.ragdoll)continue;
+   const x=other.pos.x-f.pos.x,z=other.pos.z-f.pos.z;
+   const load=sat((2.29-x*x-z*z)*.55);
+   if(x*m.side.x+z*m.side.z>0)right+=load;else left+=load;
+  }
+  a.clearance=Math.max(-.78,Math.min(.78,left-right));
+  if(m.near>.52&&now>=(a.exitAgain||0)&&a.phase!=='strike'&&
+     (f.stamina<35||m.recover>.04||m.press>.21||a.phase==='recover')){
+    a.peel=Math.sign(a.clearance)||a.arcSide||a.strafe||1;
+    a.exitUntil=now+.32;a.exitAgain=now+1.23;
+  }
+ }
+ if(a.phase!=='strike'){
+  const exit=now<a.exitUntil;
+  if(exit)wish.multiplyScalar(.47).addScaledVector(m.front,-.26);
+  wish.addScaledVector(m.side,exit?.71*a.peel:(a.clearance||0)).clampLength(0,1);
+ }
+ if(pit&&f.pos.y>-.1&&wish.lengthSq()>.01){
+  const x=f.pos.x,z=f.pos.z;
+  if(unsafe(x+wish.x*.51,z+wish.z*.51)){
+    if(Math.abs(z)<pit.bw&&Math.abs(x)<pit.r+.4){
+      wish.z=-z*1.25;
+      if(unsafe(x+wish.x*.51,z+wish.z*.51))wish.x=0;
+    }else{
+      const k=Math.min(0,(wish.x*x+wish.z*z)/Math.max(.01,x*x+z*z));
+      wish.x-=x*k;wish.z-=z*k;
+    }
+  }
+ }
+}

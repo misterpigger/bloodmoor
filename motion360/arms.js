@@ -1,0 +1,222 @@
+import {Vector3} from 'three';
+const vec=()=>new Vector3();
+const front=vec(),up=vec(),left=vec(),S=vec(),E=vec(),W=vec(),D=vec(),offset=vec(),tmp=vec();
+const at=(v,b)=>v.setFromMatrixPosition(b.matrixWorld);
+function chest(B){
+ left.subVectors(at(S,B.LeftArm),at(E,B.RightArm)).normalize();
+ up.subVectors(at(W,B.Neck),at(D,B.Spine1)).normalize();
+ front.crossVectors(left,up).normalize();
+ return front.lengthSq()>.9;
+}
+function live(f){
+ return f?.duel&&f.alive&&!f.ragdoll&&!f.pin&&!f.climb&&!f.hang&&(!f.rec||f.rec.t>.54);
+}
+// Separate the normal component of a rebound from tangential movement.
+// Translate the previous endpoints too so projection cannot create swing speed.
+export function gripStop(f,s,rigid){
+ if(!live(f)||!f.mainArm||s.free||s.planted||s.stuck||f.throwHold||f.throwT>=0||!chest(f.bones))return;
+ at(S,f.bones[f.mainArm==='R'?'RightArm':'LeftArm']);
+ const margin=D.subVectors(s.H,S).dot(front)-.025;
+ if(margin>.13)return;
+ const incoming=tmp.subVectors(f.vel,s.Hv).dot(front);
+ const absorb=Math.max(0,incoming-Math.max(0,margin)*22);
+ if(!absorb&&margin>=0)return;
+ offset.copy(front).multiplyScalar(Math.max(0,-margin));
+ for(const pt of [s.H,s.Hp,s.T,s.Tp])pt.add(offset);
+ s.Hv.addScaledVector(front,absorb);s.tipVel.addScaledVector(front,absorb);
+ if(rigid&&s.rb){
+   s.v.addScaledVector(front,absorb);s.rb.setTranslation(s.H,true);s.rb.setLinvel(s.v,true);
+   s.setCom(s.com);
+ }else if(s.hsw?.b&&!s.hsw.att){
+   const b=s.hsw.b;
+   b.setTranslation(tmp.copy(b.translation()).add(offset),true);
+   b.setLinvel(tmp.copy(b.linvel()).addScaledVector(front,absorb),true);
+ }
+ if(absorb>.15)f.duel.ribs.v.addScaledVector(front,-Math.min(.11,absorb*.035));
+}
+// Move a joint along a sphere of fixed bone length onto its allowed cap.
+function cap(origin,end,minDepth,sg){
+ D.subVectors(end,origin);
+ const depth=D.dot(front);
+ if(depth>=minDepth)return false;
+ const l2=D.lengthSq();
+ if(l2<.0001)return false;
+ D.addScaledVector(front,-depth);
+ if(D.lengthSq()<1e-6)D.copy(left).multiplyScalar(sg);
+ const z=Math.min(minDepth,Math.sqrt(l2)*.94);
+ end.copy(origin).addScaledVector(front,z).addScaledVector(D.normalize(),Math.sqrt(Math.max(0,l2-z*z)));
+ return true;
+}
+export function armStops(f,pointBone,updSub){
+ if(!live(f)||!chest(f.bones))return;
+ const B=f.bones;
+ let changed=false;
+ for(const side of ['Right','Left']){
+   const arm=B[side+'Arm'],elbow=B[side+'ForeArm'],hand=B[side+'Hand'];
+   if(arm.userData.severed||elbow.userData.severed||hand.userData.severed||f.limbs['arm'+side[0]].sev)continue;
+   const sg=side==='Left'?1:-1;
+   at(S,arm);at(E,elbow);
+   const raised=Math.max(0,Math.min(1,D.subVectors(E,S).dot(up)*4+.5));
+   if(cap(S,E,-.129+.087*raised,sg)){
+     pointBone(arm,E,true);updSub(arm);at(E,elbow);changed=true;
+   }
+   at(W,hand);
+   if(cap(E,W,-.017-D.subVectors(E,S).dot(front),-sg)){
+     pointBone(elbow,W,true);updSub(elbow);changed=true;
+   }
+ }
+ if(changed){
+   f.updateCaps();
+   for(const j of f._jointPose||[])if(j?.prev)j.prev.copy(j.b.quaternion);
+ }
+}
+
+// Capture the pose entering the simulation slice. Equipment transfers can
+// rebuild the cached joints inside the slice and invalidate their histories.
+export function beginPose(f,names){
+ if(!f.duel||!f.alive||f.ragdoll||f.rec||f.climb||f.hang){f.poseHistory=null;return;}
+ const history=f.poseHistory??={};
+ for(const n of names){
+   const q=f.bones[n].quaternion;
+   (history[n]??=q.clone()).copy(q).normalize();
+ }
+}
+export function finishPose(f,names,dt,updSub){
+ if(!f.poseHistory||!f.alive||f.ragdoll||f.rec||f.climb||f.hang)return;
+ let changed=false;
+ for(const n of names){
+   const b=f.bones[n],q=b.quaternion,prev=f.poseHistory[n];
+   const max=b.userData.severed?0:24*dt;
+   if(prev.angleTo(q.normalize())>max){
+     q.copy(qp.copy(prev).rotateTowards(q,max));changed=true;
+   }
+ }
+ if(changed){
+   updSub(f.bones.RightArm);updSub(f.bones.LeftArm);
+   f.updateCaps();
+   for(const j of f._jointPose||[])if(j?.prev)j.prev.copy(j.b.quaternion);
+ }
+ return changed;
+}
+
+// Preserve wrist orientation while opening the forearm pair. Both endpoints
+// of each forearm must stay in separate half-spaces near a shared handle.
+import {Quaternion} from 'three';
+const rightW=vec(),leftW=vec(),rw=vec(),lw=vec(),axis=vec(),pole=vec(),et=vec(),qs=new Quaternion(),qp=new Quaternion();
+function place(f,side,sg,wrist,amount,ik2,updSub){
+ const B=f.bones,arm=B[side+'Arm'],elbow=B[side+'ForeArm'],hand=B[side+'Hand'];
+ hand.getWorldQuaternion(qs);
+ at(S,arm);at(E,elbow);
+ const a=S.distanceTo(E),b=E.distanceTo(at(W,hand));
+ if(a<.1||b<.1)return;
+ pole.copy(E).addScaledVector(left,sg*amount*1.35).addScaledVector(up,-amount*.13);
+ ik2(arm,elbow,wrist,pole,a,b,false);
+ elbow.getWorldQuaternion(qp).invert();
+ hand.quaternion.multiplyQuaternions(qp,qs).normalize();updSub(hand);
+}
+export function clearGrip(f,ik2,updSub,final=false,measure=false){
+ const s=f.sword,b=f.bones;
+ if(!live(f)||!s||!f.mainArm||s.free||s.planted||f.throwHold||f.throwT>=0||
+    f.offG?.grab||f.spare||f.limbs.armL.sev||f.limbs.armR.sev||!chest(b))return;
+ at(rightW,b.RightHand);at(leftW,b.LeftHand);
+ at(rw,b.RightForeArm);at(lw,b.LeftForeArm);
+ const sep=axis.subVectors(leftW,rightW).dot(left);
+ // If the forearms converge, test the closest points along both segments.
+ if(sep>.119&&tmp.subVectors(lw,rw).dot(left)>.119)return;
+ const u=tmp.subVectors(rw,rightW),v=D.subVectors(lw,leftW);
+ const uu=u.lengthSq(),vv=v.lengthSq(),uv=u.dot(v),ua=u.dot(axis),va=v.dot(axis);
+ const t=Math.max(0,Math.min(1,(ua*vv-va*uv)/Math.max(1e-8,uu*vv-uv*uv)));
+ const j=Math.max(0,Math.min(1,(t*uv-va)/Math.max(1e-6,vv)));
+ const k=Math.max(0,Math.min(1,(j*uv+ua)/Math.max(1e-6,uu)));
+ et.copy(axis).addScaledVector(v,j).addScaledVector(u,-k);
+ const gap=et.length();if(measure)return gap<.091;
+ if(gap>(final?.112:.115))return;
+ // Use the existing separation normal until the wrists start to cross.
+ axis.copy(et).normalize().addScaledVector(left,Math.max(.25,1-sep*9)).normalize();
+ if(axis.dot(left)<.42)axis.copy(left);
+ const need=Math.min(.135,(.121-gap)*1.26);
+ const main=f.mainArm==='R'?.32:.68;
+ rightW.addScaledVector(axis,-main*need);
+ leftW.addScaledVector(axis,(1-main)*need);
+ place(f,'Right',-1,rightW,need,ik2,updSub);
+ place(f,'Left',1,leftW,need,ik2,updSub);
+ f.updateCaps();
+ return true;
+}
+
+// Reconcile both palm anchors after joint limits. Work in wrist space so
+// the current hand orientation and the physical handle axis are preserved.
+const goal=vec(),delta=vec(),other=vec();
+export function fitHands(f,ik2,updSub){
+ const s=f.sword,b=f.bones;
+ if(!live(f)||!s||!f.mainArm||s.free||s.planted||s.stuck||f.throwHold||f.throwT>=0||
+    s.def.kind==='fist'||f.revW>.05||f._hfW>.05||!chest(b))return false;
+ let moved=false;
+ for(let i=0;i<2;i++){
+   if(i&&(f.spare||f.offG?.grab||f.one||!(f.offW>.93)||!(s.def.grip2<0)))break;
+   const right=(f.mainArm==='R')!==!!i,side=right?'Right':'Left',sg=right?-1:1;
+   const limb=f.limbs['arm'+side[0]];
+   if(limb.dead||limb.sev)continue;
+   const hand=b[side+'Hand'];
+   hand.getWorldQuaternion(qs);
+   goal.copy(s.H).addScaledVector(s.axis,i?Math.min(-.166,s.def.grip2):-.045)
+     .sub(tmp.set(sg*.1,-.04,0).applyQuaternion(qs));
+   at(W,hand);delta.subVectors(goal,W);
+   if(delta.lengthSq()<.000324)continue;
+   goal.copy(W).add(delta.clampLength(0,.15));
+   at(other,b[right?'LeftHand':'RightHand']);
+   const sep=delta.subVectors(goal,other).length();
+   if(sep<.118)goal.addScaledVector(delta.normalize(),.118-sep);
+   place(f,side,sg,goal,0,ik2,updSub);moved=true;
+ }
+ if(moved)f.updateCaps();
+ return moved;
+}
+
+// Share residual error after angular limits. Preserve the previous sweep and
+// remove only the velocity that would stretch the constraint further.
+export function tether(f){
+ const s=f.sword;
+ if(!live(f)||!s||!f.mainArm||s.free||s.planted||s.stuck||f.throwHold||f.throwT>=0||
+    s.def.kind==='fist'||f.revW>.05||f._hfW>.05||f.rec||f.one||f.spare||f.offG?.grab||!(f.offW>.93&&s.def.grip2<0))return;
+ offset.set(0,0,0);
+ for(let i=0;i<2;i++){
+  const right=(f.mainArm==='R')!==!!i,hand=f.bones[right?'RightHand':'LeftHand'];
+  hand.getWorldQuaternion(qs);
+  at(W,hand).add(tmp.set(right?-.1:.1,-.04,0).applyQuaternion(qs));
+  delta.copy(W).sub(s.H).sub(offset).addScaledVector(s.axis,i?-Math.min(-.166,s.def.grip2):.045);
+  const err=delta.length(),limit=i?.16:.119;
+  if(err>limit)offset.addScaledVector(delta,1-limit/err);
+ }
+ if(offset.lengthSq()<1e-8)return;
+ // A sharp reversal can exhaust the wrist speed budget. Share the
+ // excess travel with the held body without creating launch velocity.
+ offset.clampLength(0,Math.min(.115,.044+Math.max(0,offset.length()-.08)));
+ const normal=delta.copy(offset).normalize();
+ const speed=Math.max(0,tmp.subVectors(f.vel,s.Hv).dot(normal))*.64;
+ for(const pt of [s.H,s.Hp,s.T,s.Tp])pt.add(offset);
+ s.Hv.addScaledVector(normal,speed);s.tipVel.addScaledVector(normal,speed);
+ if(s.rb){
+   s.v.addScaledVector(normal,speed);s.rb.setTranslation(s.H,true);s.rb.setLinvel(s.v,true);s.setCom(s.com);
+ }else if(s.hsw?.b&&!s.hsw.att){
+   const b=s.hsw.b;
+   b.setTranslation(tmp.copy(b.translation()).add(offset),true);
+   b.setLinvel(tmp.copy(b.linvel()).addScaledVector(normal,speed),true);
+ }
+}
+
+// A per-joint speed clamp can undo part of the paired IK correction.
+// Backtrack along the already limited motion until both forearms clear.
+export function safePair(f,names,updSub){
+ if(!f.poseHistory||!(f.offW>.88)||f.one||!(f.sword?.def.grip2<0))return;
+ let changed=false;
+ for(let pass=0;pass<4&&clearGrip(f,null,null,true,true);pass++){
+   for(const name of names)f.bones[name].quaternion.slerp(f.poseHistory[name],pass===3?1:.5);
+   updSub(f.bones.RightArm);updSub(f.bones.LeftArm);
+   changed=true;
+ }
+ if(changed){
+  f.updateCaps();
+  for(const j of f._jointPose||[])if(j?.prev)j.prev.copy(j.b.quaternion);
+ }
+}

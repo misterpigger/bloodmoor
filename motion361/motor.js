@@ -1,0 +1,226 @@
+import * as THREE from 'three';
+import {footController} from './footwork.js';
+export function createMotor(api){
+const {V,clamp,sstep,lerp,WMASS,FSCALE,Y_AXIS,freeLook}=api;
+const advanceFeet=footController(api),slots=['head','body','arms','legs'];
+const jointDelta=V(),jointAxis=V(),_qr=new THREE.Quaternion();
+const duelWeights={nasal:1.6,sallet:3.3,kettle:2,bascinet:3.1,greathelm:4,mail:9,brigandine:7,plate:11,gothic:10,vambraces:3,gvambraces:4,greaves:4,ggreaves:6};
+function motorNode(y,m){
+  return {x:V(0,y,0),v:V(),old:V(),goal:V(0,y,0),inv:1/m};
+}
+function footNode(sign){return {sign,p:V(),start:V(),goal:V(),home:V(),phase:1,lift:0};}
+class DuelMotor{
+  constructor(f){
+    this.f=f;
+    this.hip=motorNode(0,34);this.ribs=motorNode(.44,26);this.head=motorNode(.71,6);
+    this.nodes=[this.hip,this.ribs,this.head];
+    this.feet=[footNode(-1),footNode(1)];this.freeLook=f.freeLook??freeLook();
+    this.front=V();this.side=V();this.support=V();this.prevV=f.vel.clone();this.dv=V();
+    this.weapon=null;
+    this.torsion=0;this.spin=0;this.strain=0;this.traction=1;this.landings=0;
+    this.recover=0;this.bias=0;this.sink=0;this.load=0;this.press=0;
+    this.coil=this.shift=this.strokeLoad=this.stepThrough=this.stepHold=this.arc=this.extend=this.elevation=0;this.frames=0;this.impacts=0;this.maxError=0;
+    this.near=this.frame=this.favor=0;this.force=V();this.bank=this.forwardLean=0;
+  }
+  // Response to the requested ground velocity. Braking and turning share
+  // the available ground force so diagonals do not get two budgets.
+  drive(target,run,h){
+    const f=this.f,v=f.vel,dx=target.x-v.x,dz=target.z-v.z;
+    const err=Math.hypot(dx,dz),sp=Math.hypot(v.x,v.z);
+    const brake=clamp(-(v.x*dx+v.z*dz)/Math.max(.01,sp*err),0,1);
+    const lateral=Math.abs(this.side.x*dx+this.side.z*dz)/Math.max(.01,err);
+    const support=.52+.48*this.traction;
+    const mass=this.mass+this.held+(f.timber?.m||0)+(this.drag||0);
+    // Reduce initial delay while budgeting traction for the whole carried load.
+    const wet=f._wade?.61:1;
+    const max=(run?14.1:15.5)*support*wet*(1-.14*lateral)*(1+.18*brake)*81/mass;
+    const k=Math.min(max/Math.max(.001,err),(run?7.4:10.4)+4.1*brake);
+    const smooth=1-Math.exp(-h*(38+14*brake));
+    this.force.x+=(dx*k-this.force.x)*smooth;this.force.z+=(dz*k-this.force.z)*smooth;
+    // On a reversal, cancel the stale drive before it takes an extra step.
+    const wrong=Math.min(0,this.force.x*dx+this.force.z*dz)/Math.max(1e-5,err*err);
+    const cancel=1-Math.exp(-h*46);
+    this.force.x-=wrong*dx*cancel;this.force.z-=wrong*dz*cancel;
+    const ax=this.force.x*h,az=this.force.z*h;
+    v.x+=ax;v.z+=az;
+    if(err<.01&&this.force.lengthSq()<.04){v.x=target.x;v.z=target.z;this.force.set(0,0,0)}
+    this.forwardLean=lerp(this.forwardLean,clamp((this.force.dot(this.front)*.0029+v.dot(this.front)*.009),-.049,.061),1-Math.exp(-13*h));
+    this.bank=lerp(this.bank,clamp(this.force.dot(this.side)*.0032,-.032,.032),1-Math.exp(-11*h));
+  }
+  // Weighted constraints. A heavy pelvis moves less than the head when the neck is driven.
+  link(a,b,length){
+    jointDelta.subVectors(b.x,a.x);
+    const l=jointDelta.length();if(l<1e-6)return;
+    const k=(l-length)/(l*(a.inv+b.inv));
+    a.x.addScaledVector(jointDelta,k*a.inv);
+    b.x.addScaledVector(jointDelta,-k*b.inv);
+  }
+  hit(name,n,speed){
+    const node=/Head|Neck/.test(name)?this.head:/Leg|Foot|Hips/.test(name)?this.hip:this.ribs;
+    const j=clamp(speed,0,9);
+    jointAxis.copy(n).normalize();
+    node.v.addScaledVector(jointAxis,j*(node===this.head?.5:.34)).clampLength(0,3.8);
+    this.spin=clamp(this.spin+jointAxis.dot(this.side)*j*.62,-6,6);
+    this.strain=Math.min(1,this.strain+j*.054);
+    this.recover=Math.max(this.recover,.035*j);
+    this.impacts++;
+  }
+  carry(impulse,mass){
+    this.drag=Math.max(this.drag||0,mass);
+    this.ribs.v.addScaledVector(impulse,-1/36).clampLength(0,3.8);
+    this.spin=clamp(this.spin-impulse.dot(this.side)*.038,-5,5);
+  }
+  step(h){
+    const f=this.f,v=f.vel,base=f.pos,s=f.sword;
+    const sp=Math.hypot(v.x,v.z),fat=clamp(1-f.stamina/55,0,1);
+    f.fwd(this.front);f.right(this.side);
+    this.favor=lerp(this.favor,f.limbF("legL")-f.limbF("legR"),1-Math.exp(-7*h));
+    this.drag=(this.drag||0)*Math.exp(-h*15);
+    this.load=0;
+    for(const slot of slots)this.load+=duelWeights[f.armor[slot]?.def.id]||0;
+    this.mass=([77,96,88,68][f.look?.b]||77)+this.load;
+    this.held=s?(WMASS[s.def.id]||1.4):0;
+    this.dv.subVectors(v,this.prevV).setY(0).clampLength(0,.8);
+    this.prevV.copy(v);
+    this.recover=Math.max(0,this.recover-h);this.strain*=Math.exp(-h*4);
+    this.press*=Math.exp(-h*8);
+    this.compress=(this.compress||0)*Math.exp(-h*5);
+    this.bracing=lerp(this.bracing||0,Math.max(this.press,this.compress),1-Math.exp(-h*19));
+    const reach=clamp((f.ctrl.z-.32)*2.5,0,1);
+    // Use changes of hand target, not time spent holding a button.
+    const c=f.ctrl,dx=(c.x-(this.cx??c.x))/h,dy=(c.y-(this.cy??c.y))/h,dz=(c.z-(this.cz??c.z))/h;
+    this.cx=c.x;this.cy=c.y;this.cz=c.z;
+    const support=this.grounded&&!f.rec&&!f.pin?this.traction*(this.gait?.count===2?1:.74):0;
+    // Keep upper-body momentum through single support and brief flight.
+    const groundedLoad=this.grounded&&!f.rec&&!f.pin?Math.max(.69,support):0;
+    this.transfer=lerp(this.transfer??groundedLoad,groundedLoad,1-Math.exp(-h*12));
+    const load=this.transfer*(1-.38*fat)*(1-.65*this.strain);
+    const moving=f.commit||f.thrust;
+    const stroke=moving?clamp(Math.hypot(dx,dy,Math.max(0,dz)*2)*.34,0,1):0;
+    this.strokeLoad=lerp(this.strokeLoad,stroke*load,1-Math.exp(-h*(stroke>this.strokeLoad?24:8)));
+    const wind=!moving&&!f.isPlayer&&f.ai?.phase==='windup';
+    const twist=clamp(c.x*(moving?.31:.21)+clamp(dx*.026,-.13,.13)*this.strokeLoad,-.26,.26);
+    this.coil=lerp(this.coil,twist*load+(this.follow||0)*.38,1-Math.exp(-12*h));
+    this.shift=lerp(this.shift,.043*this.strokeLoad-(wind?.029*load:0),1-Math.exp(-18*h));
+    // Follow through with the moving grip even when input has already
+    // stopped. Filter lateral travel relative to the body so running
+    // sideways and single-tick contact impulses do not wind the spine.
+    const free=s&&!s.stuck&&!f.throwHold&&!(f.throwT>=0)&&!f.rec&&!f.pin;
+    const sweep=free&&f.commit&&!f.thrust&&s.Hv?
+      clamp((s.Hv.dot(this.side)-v.dot(this.side))*.043,-.19,.19):0;
+    this.follow=lerp(this.follow||0,sweep,1-Math.exp(-h*(sweep?20:9)));
+    // Separate the shoulder girdle from the slower turn of the ribs.
+    // Recoil is filtered here without delaying control of the grip.
+    const active=free&&!f.thrust&&s.def.kind!=='fist'&&!(f.throwF>0);
+    const armTravel=active?clamp(.19*c.x+.46*this.follow,-.129,.129):0;
+    this.arc=lerp(this.arc,armTravel,1-Math.exp(-h*17));
+    this.extend=lerp(this.extend,active?.088*this.strokeLoad:0,1-Math.exp(-h*13));
+    this.elevation=lerp(this.elevation,active?clamp((c.y-.12)*.24,-.078,.11):0,1-Math.exp(-h*16));
+    const opening=f.commit&&!f.thrust?1.19:.56;
+    const sweepLoad=Math.abs(this.follow);
+    if(free&&f.commit&&!f.thrust&&sp<1.1&&support>.54&&sweepLoad>.057&&this.strokeLoad>.29)this.stepHold=.48;
+    this.stepHold=Math.max(0,this.stepHold-h);
+    this.stepThrough=lerp(this.stepThrough,this.stepHold>0?.14:0,1-Math.exp(-h*(this.stepHold>0?19:5)));
+    const target=clamp(f.ctrl.x*opening*(s?1:.4)+this.follow*1.28+clamp(dx*.033,-.105,.105)*this.strokeLoad,-.61,.61);
+    const muscle=clamp(1-.38*fat-.46*this.strain,.32,1);
+    this.spin+=((target-this.torsion)*334*muscle-this.spin*25)*h;
+    this.torsion=clamp(this.torsion+h*this.spin,-.62,.62);
+    const {count,onFeet,sway,drop,stride,running}=advanceFeet(this,h,sp,fat,reach);
+    const relaxed=free&&onFeet&&!moving&&!f.block&&!f.grab&&!(f.throwF>0);
+    const carriage=relaxed?stride*(.35+.65*running)*(1-sstep(.09,.37,Math.hypot(c.x,c.y))):0;
+    this.carryWeight=lerp(this.carryWeight||0,carriage,1-Math.exp(-h*(relaxed?10:29)));
+    // A planted side carries the pelvis while the other leg clears the ground.
+    // Use the step already in progress, never a separate animation clock.
+    this.bias=lerp(this.bias,sway,1-Math.exp(-18*h));
+    const weight=clamp((this.mass+this.held+this.drag-76)/32,0,1);
+    const landing=this.landings!==(this.seenLanding??0);
+    this.seenLanding=this.landings;
+    if(landing)this.settleV=(this.settleV||0)+stride*(.35+.47*running+.28*weight);
+    this.settleV=((this.settleV||0)-440*(this.settle||0)*h)*Math.exp(-34*h);
+    this.settle=clamp((this.settle||0)+this.settleV*h,0,.032);
+    this.roll=lerp(this.roll||0,this.bias*(.031+.009*weight)*stride,1-Math.exp(-22*h));
+    this.breath=(this.breath||0)+h*(1.55+fat*1.35);
+    this.rise=Math.sin(this.breath)*(.009+.011*fat)*(1-.7*stride);
+    this.sink=lerp(this.sink,drop+this.settle+.074*this.bracing+.016*this.near+.032*Math.min(1,this.drag/24)+.041*this.strain+.011*this.strokeLoad,1-Math.exp(-21*h));
+    const hip=this.hip,r=this.ribs,head=this.head;
+    hip.goal.copy(this.gaitSide).multiplyScalar(this.bias*(.029-.010*running)).addScaledVector(f.bal,.19);
+    hip.goal.addScaledVector(this.front,this.shift+.25*this.stepThrough-.042*this.bracing).addScaledVector(this.side,.14*this.coil+.038*this.favor+.17*this.arc);
+    hip.goal.y=-this.sink;
+    r.goal.copy(hip.goal).addScaledVector(this.front,.045+.042*reach+.021*this.strokeLoad+.015*weight*stride+.031*running*sstep(1,3,v.dot(this.front))+this.forwardLean-.043*this.near)
+      .addScaledVector(this.side,.056*this.torsion+this.bank).addScaledVector(f.bal,.24);
+    r.goal.y+=.44;
+    head.goal.copy(r.goal).addScaledVector(this.front,.025);head.goal.y+=.27;
+    for(const a of this.nodes){
+      const w=a===hip?25:a===r?18*muscle+3:20;
+      a.old.copy(a.x);
+      a.v.addScaledVector(this.dv,a===hip?-.09:a===r?-.29:-.47);
+      a.v.addScaledVector(jointDelta.subVectors(a.goal,a.x),w*w*h)
+        .multiplyScalar(Math.exp(-1.51*w*h)).clampLength(0,4);
+      a.x.addScaledVector(a.v,h);
+    }
+    for(let i=0;i<4;i++){
+      this.link(hip,r,.44);this.link(r,head,.27);
+      for(const a of this.nodes){
+        const limit=a===hip?.085:a===r?.156:.21;
+        jointDelta.subVectors(a.x,a.goal).clampLength(0,limit);a.x.copy(a.goal).add(jointDelta);
+      }
+    }
+    for(const a of this.nodes)a.v.subVectors(a.x,a.old).multiplyScalar(1/h).clampLength(0,4);
+    this.maxError=Math.max(this.maxError,Math.abs(hip.x.distanceTo(r.x)-.44),Math.abs(head.x.distanceTo(r.x)-.27));
+    // Capture point beyond the stance calls for a recovery step. Preserve tangential motion.
+    jointDelta.copy(r.x).setY(0).addScaledVector(v,.08).addScaledVector(r.v,.055).sub(this.support);
+    const outside=jointDelta.length()-(count===2?.265:.41);
+    if(count&&onFeet&&outside>0&&sp<2.8&&(sp<1.1||this.strain>.12||f.bal.lengthSq()>.0064)){
+      jointDelta.normalize();
+      f.balV.addScaledVector(jointDelta,Math.min(.4,outside)*h*8);
+      if(outside>.12)this.recover=Math.max(this.recover,.14);
+    }
+    this.frames++;
+  }
+  stanceForce(lean,len){
+    this.brace=0;
+    if(!this.grounded||len<.035)return this.traction;
+    // Project the support of each planted foot along the actual disturbance.
+    const base=this.f.pos;let reach=-.18;
+    for(const a of this.feet)if(a.phase===1)
+      reach=Math.max(reach,((a.p.x-base.x)*lean.x+(a.p.z-base.z)*lean.z)/len);
+    this.brace=reach+.073;
+    const extra=clamp((this.brace-.16)*1.24,-.26,.21);
+    return this.traction*(1+extra*sstep(.035,.145,len));
+  }
+  loadReaction(){
+    const f=this.f,s=f.sword;
+    if(s!==this.weapon){this.weapon=s;this.lastVel=null}
+    if(s.stuck||f.throwHold){this.lastVel=null;return;}
+    // The hand and torso share the reaction to acceleration of the load.
+    if(this.lastVel){
+      jointDelta.subVectors(s.Hv,this.lastVel).sub(this.dv).clampLength(0,1.1);
+      this.ribs.v.addScaledVector(jointDelta,-this.held/33);
+      this.spin-=jointDelta.dot(this.side)*this.held*.052;
+    }else this.lastVel=V();
+    this.lastVel.copy(s.Hv);
+  }
+  pose(B){
+    const f=this.f;
+    jointDelta.copy(this.hip.x).applyAxisAngle(Y_AXIS,-f.yaw);
+    B.Hips.position.addScaledVector(jointDelta,100/FSCALE);
+    B.Hips.rotateY(this.turn-this.coil);B.Spine.rotateY(-.58*this.turn-.36*(this.twist||0)+.33*this.coil);B.Spine1.rotateY(-.42*this.turn);
+    // Oppose the leading hip. Keep gaze steadier than the breastbone.
+    const counter=(this.twist||0)*(.85-.56*this.strokeLoad);
+    B.Spine2.rotateY(-counter);
+    B.Neck.rotateY(counter*.84+this.torsion*.34+.32*this.coil);
+    B.Hips.rotateZ(this.roll);B.Spine.rotateZ(-.68*this.roll);
+    B.Spine2.rotateX(this.rise);B.Neck.rotateX(-this.rise*.84);
+    for(const [a,b,bone,weight] of [[this.hip,this.ribs,B.Spine,.56],[this.hip,this.ribs,B.Spine1,.44],[this.ribs,this.head,B.Neck,.68]]){
+      if(!bone)continue;
+      jointDelta.subVectors(b.x,a.x).applyAxisAngle(Y_AXIS,-f.yaw).normalize();
+      jointAxis.set(jointDelta.z,0,-jointDelta.x);
+      const angle=Math.asin(Math.min(.55,jointAxis.length()))*weight;
+      if(angle>.00001)bone.quaternion.premultiply(_qr.setFromAxisAngle(jointAxis.normalize(),angle));
+    }
+    _qr.setFromAxisAngle(Y_AXIS,-this.torsion*.43);
+    B.Spine1.quaternion.premultiply(_qr);B.Spine2.quaternion.premultiply(_qr);
+  }
+}
+return DuelMotor;
+}

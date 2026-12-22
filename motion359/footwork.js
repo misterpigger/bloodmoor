@@ -1,0 +1,169 @@
+// Alternate takeoffs. Swing duration can exceed the interval between steps
+// in a run. Stance length is limited by leg reach, independent of direction.
+export function footController({V,sstep,clamp,lerp,groundY,sStep,clock}){
+ const tmp=V(),travel=V();
+ return function advance(m,h,sp,fat,reach){
+  const f=m.f,p=f.pos,v=f.vel,F=m.front,S=m.side;
+  const forward=v.dot(F),side=v.dot(S),across=Math.abs(side)/Math.max(sp,.1);
+  const running=sstep(1.95,3.32,sp),stride=sstep(.08,1.22,sp);
+  const onFeet=Math.abs(p.y-groundY(p.x,p.z,p.y+.2))<.055&&Math.abs(f.vy||0)<.42&&!f.pin&&(!f.rec||!!f.rec.feet)&&f.kickT<0&&f.slideT<=0;
+  if(!onFeet)m.force.set(0,0,0);
+  const reset=!m.frames||!onFeet||!m.grounded;
+  const catchStep=Math.hypot(f.bal.x,f.bal.z)>.1||m.recover>.11;
+  // Pivot into lateral travel. Keep a backwards step backwards, with
+  // hysteresis at the diagonal so a small turn doesn't reverse both knees.
+  if(forward<-.56*sp)m.reverse=true;
+  if(forward>-.32*sp||sp<.18)m.reverse=false;
+  const dir=m.reverse?-1:1;
+  const steer=-Math.atan2(side*dir,Math.max(.05,forward*dir));
+  // Keep the pelvis open during a sidestep. Turn into a sustained run.
+  const limit=.98+.25*running;
+  const target=onFeet?clamp(steer,-limit,limit)*sstep(.22,1.93,sp):0;
+  const previous=m.gaitYaw||0;
+  const wanted=clamp((target-previous)*15,-5.7,5.7);
+  m.yawRate=reset?0:lerp(m.yawRate||0,wanted,1-Math.exp(-28*h));
+  const yaw=m.gaitYaw=previous+m.yawRate*h;
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  const G=(m.gaitFront??=V()).copy(F).multiplyScalar(c).addScaledVector(S,-s);
+  const R=(m.gaitSide??=V()).copy(S).multiplyScalar(c).addScaledVector(F,s);
+  const interval=clamp(.467-.039*sp-.029*running+.016*fat-.021*across,.282,.47);
+  // Give walking a short double-support phase between swings.
+  const flight=running*.36-.052*(1-running);
+  // Place the next boot under the moving chest on an unexpected shove.
+  const catchWeight=catchStep&&onFeet?(1-running)*sstep(.04,.18,m.recover+.65*f.bal.length()):0;
+  const capture=(m.capture??=V()).copy(m.ribs.v).multiplyScalar(.097)
+    .addScaledVector(f.balV,.09).setY(0).clampLength(0,.21).multiplyScalar(catchWeight);
+  // During a reversal, zero speed lasts a few ticks. Avoid stepping
+  // into an idle stance and then immediately stepping back out of it.
+  const settling=(1-stride)*(1-sstep(1.2,6,m.force.length()));
+  const moving=sp>.46;
+  if(reset){m.last=null;m.until=0}
+  m.until=Math.max(0,(m.until||0)-h);
+  let next=null,best=sp<.15?.127:.095,inAir=0,due=false;
+  for(const a of m.feet){
+    if(reset||!a.heading)(a.heading??=V()).copy(G);
+    const lead=a.sign===(f.mainArm==='L'?1:-1)?1:-1;
+    const spread=.168+.04*(f.crouchAmt||0)+.044*m.bracing+.024*m.near-.068*stride+.075*across*stride;
+    // Commit the lead foot once per loaded movement. Keep its landing
+    // through recovery so it cannot shuffle back at the end of the arc.
+    const stagger=(lead*(.151+.04*reach)+(lead>0?m.stepThrough:0))*settling;
+    a.home.copy(p).addScaledVector(R,spread*a.sign).addScaledVector(G,stagger)
+      .addScaledVector(f.bal,.51).addScaledVector(f.balV,.036);
+    if(a.sign*capture.dot(R)>=-.025)a.home.add(capture);
+    a.home.y=p.y+(f.ankY||.09);
+    if(reset||a.p.distanceToSquared(p)>2.1){
+      a.p.copy(f.rec?.feet?.[a.sign===1?1:0]||a.home);a.p.y=a.home.y;a.phase=1;a.pitch=a.lift=0;
+    }
+    if(a.phase<1){inAir++;continue}
+    const err=tmp.subVectors(a.home,a.p).setY(0);
+    const lag=err.dot(v)/Math.max(.1,sp);
+    const error=err.addScaledVector(v,.38*interval).length();
+    const pivot=1-a.heading.dot(G);
+    const priority=error+Math.max(0,pivot-.08)*.43+(moving&&m.last!==a?.65:0);
+    if(priority>best){next=a;best=priority;due=lag>.49-.09*running||error>.91-.08*running}
+  }
+  m.grounded=onFeet;
+  const ready=!inAir||inAir===1&&flight>.01&&m.last?.phase>.57;
+  if(next&&ready&&onFeet&&!reset&&(!f.rec||f.rec.t>(f.rec.settle||.105))&&(m.until<=0||due||!moving||catchStep)){
+    m.last=next;m.until=moving?interval:0;
+    m.until*=1-.115*next.sign*m.favor;
+    (next.outward??=V()).copy(R).multiplyScalar(next.sign);
+    next.lateral=across*(1-running);
+    // A pivot brings the free boot across the loaded one. Reserve
+    // clearance for the entire arc, even if the player changes direction.
+    const pivot=Math.max(across*stride,sstep(.32,.85,Math.abs(yaw)));
+    next.height=.029+.034*stride+.108*running+.031*across*stride+.055*pivot;
+    next.phase=0;next.start.copy(next.p);next.push=next.pitch;
+    next.time=moving?interval*(1+flight):.205+.086*sstep(3,9,m.force.length());
+    if(catchStep||(!inAir&&due&&sp<1.6))next.time=Math.min(next.time,.254-.063*catchWeight);
+  }
+  let count=0,sway=0,drop=0;
+  m.support.set(0,0,0);
+  for(const a of m.feet){
+    if(a.phase<1){
+      const t=a.phase;
+      // Replan on acceleration or braking, then fix the contact location.
+      if(t<.91){
+        // On a lateral cut, the leading hip already puts its boot ahead
+        // of the root. Compensate to keep the opposite leg within reach.
+        const lead=interval*(1-flight)*.455;
+        const ahead=a.time*(1-t)+lead;
+        travel.copy(v).setY(0).addScaledVector(m.force,Math.min(.075,ahead*.43));
+        travel.multiplyScalar(ahead);
+        const leadOffset=clamp(a.sign*v.dot(R)/Math.max(.5,sp),0,1);
+        travel.addScaledVector(v,-.052*leadOffset*stride*a.lateral);
+        const cross=travel.dot(R),width=.058-(a.home.x-p.x)*R.x*a.sign-(a.home.z-p.z)*R.z*a.sign;
+        // Limit cross-body reach relative to the predicted pelvis at
+        // contact. Using the opposite boot here strands both feet behind.
+        travel.addScaledVector(R,a.sign*Math.max(0,width-a.sign*cross*lead/ahead));
+        tmp.copy(a.home).add(travel);
+        tmp.y=groundY(tmp.x,tmp.z,p.y+.33)+(f.ankY||.09);
+        // Shorten the last step under braking, including the late part of
+        // a running stride. Bound the adjustment as the heel arrives.
+        if(t>.32){
+          const stop=Math.min(ahead,sp/Math.max(1,m.force.length()));
+          tmp.addScaledVector(v,-.045*sstep(2.4,3.8,sp)*sstep(.32,.68,t)*sstep(5,26,-m.force.dot(v))*sstep(.01,.14,ahead-stop*.68));
+        }
+        // Never choose a landing on top of a boot already carrying weight.
+        const other=m.feet[a.sign>0?0:1];
+        if(other.phase===1){
+          const gap=travel.subVectors(tmp,other.p).setY(0);
+          if(gap.lengthSq()<.0484){
+            const outward=gap.dot(R)*a.sign;
+            tmp.addScaledVector(R,a.sign*Math.max(0,.154-outward)*(1-sstep(.12,.22,gap.length())));
+          }
+        }
+        a.goal.lerp(tmp,t===0?1:(1-Math.exp(-38*h))*(1-sstep(.59,.91,t)));
+      }
+      const u=a.phase=Math.min(1,t+h/a.time),w=Math.sin(Math.PI*u);
+      // Boots keep their world heading under load. Rotate through the
+      // free part of the step, bounded even during a sudden reversal.
+      const ang=Math.atan2(a.heading.z*G.x-a.heading.x*G.z,a.heading.dot(G));
+      const da=clamp(ang*(1-Math.exp(-h*24)),-h*9,h*9)*sstep(0,.18,u);
+      const oldX=a.heading.x;
+      a.heading.set(oldX*Math.cos(da)+a.heading.z*Math.sin(da),0,a.heading.z*Math.cos(da)-oldX*Math.sin(da));
+      const ease=u*u*(3-2*u);
+      // Fold the rear leg first. Keep the heel behind the knee until
+      // mid-swing and unwind smoothly into contact. Fade out on a pivot.
+      const drive=sstep(.4,1.8,v.dot(G))*stride;
+      const track=ease-(.056*running+drive*(.044+.044*running)*(1-u))*w*w;
+      a.lift=a.height*w*w*(1.35-.7*u)
+        +drive*(.021+.147*running)*w*w*(1-sstep(.26,.64,u));
+      // Keep short-lived changes of steering out of the ankle path.
+      // Fade to the exact plant over the final part of the swing.
+      const trail=(a.trail??=V());
+      if(!t)trail.copy(a.start);
+      a.p.lerpVectors(a.start,a.goal,track);
+      trail.lerp(a.p,1-Math.exp(-h*48));
+      const cushion=.8*a.lateral+.54*(1-a.lateral);
+      a.filter=lerp(t?a.filter:0,cushion,1-Math.exp(-22*h));
+      a.p.lerp(trail,a.filter*(1-sstep(.53,1,u)));
+      // A small outward arc starts and ends at zero speed. Use the
+      // takeoff direction so crossing the stance never flips the path.
+      a.p.addScaledVector(a.outward,.042*a.lateral*w*w);
+      a.p.y+=a.lift;
+      a.pitch=a.push*(1-sstep(0,.52,u))+stride*v.dot(G)/Math.max(sp,.1)*
+         ((.31+.58*running)*w*w*(1-sstep(.29,.72,u))-.12*Math.sin(Math.PI*sstep(.51,1,u)));
+      sway-=a.sign*w;drop=Math.max(drop,(.022+.032*running)*stride*lerp(1-w*w,w*w,running));
+      if(u===1){
+        a.lift=0;m.landings++;m.landTime=clock();sStep(a.p,(.13+.047*sp)*(1+.17*a.sign*m.favor),sp>2.65,f,a.heading);
+      }
+    }
+    if(a.phase===1){
+      count++;m.support.add(a.p);
+      const behind=tmp.subVectors(p,a.p).dot(a.heading);
+      // The sole settles by touchdown. Keep the toe fixed until push-off.
+      const roll=(.33+.18*running)*sstep(.08,.38,behind);
+      a.pitch=lerp(a.pitch,roll*stride*sstep(.16,1.27,v.dot(a.heading)),1-Math.exp(-35*h));
+    }
+  }
+  if(count)m.support.multiplyScalar(1/count).sub(p).setY(0);
+  const span=tmp.subVectors(m.feet[1].p,m.feet[0].p).dot(G);
+  m.turn=yaw+(m.twist=lerp(m.twist||0,clamp(span*.185,-.15,.15)*stride,1-Math.exp(-24*h)));
+  const slip=Math.max(0,m.support.length()-.41);
+  m.traction=clamp((count===2?1:count?.9:.58)*(1-.24*fat-.26*m.strain)-slip,.36,1);
+  const result=m.gait??={};
+  result.count=count;result.onFeet=onFeet;result.sway=sway;result.drop=drop;result.stride=stride;result.running=running;
+  return result;
+ };
+}
