@@ -215,9 +215,9 @@ Movement references include the order of supports in [NHS Falls](https://www.nhs
 
 The combat pieces are new interpretations for Bloodmoor. They use modern sampled instruments as stand-ins for period ensembles. Mutiny uses an original rowing call and response. The Crypt quotes the traditional Dies irae. Tavern, Road, Village and Parish use the Galilei, Morley, Arbeau and Dowland sources listed above. Additional snare, trumpet, trombone, violin and bassoon recordings come from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) under CC0.
 
-The following sound effects are by [ElevenLabs](https://elevenlabs.io/), from the free [Ship](https://elevenlabs.io/sound-effects/ship) and [Crowd](https://elevenlabs.io/sound-effects/crowd) sound libraries, trimmed, filtered and levelled for this game.
+### Combined trial (`next/`, Build 332)
 
-- Tackle and rigging — PlSdifq7BlTdKx6QYXIj and xIjbPVbBgYx3OowEMee1
-- Arena gasp — iFY0cIYpQYvQem3NJL0U
-
-The listening reel includes the ship tackle and the Arena gasp mixed with the existing stadium crowd. In a fight these play in response to events.
+- Fight voices (`voices332/`, 216 clips: 54 lines in four voices): original lines rendered locally by `tools/voices/bouts.py` with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) through [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) (MIT), using its own British English presets. They replace earlier ElevenLabs clips, none of which are in this repository. No real person's voice was copied.
+- Story voices: `voices393/` (Kokoro-82M, see `voices393/credits.txt`) and `voices394/` (public domain LibriVox recordings, readers named in `voices394/credits.txt`).
+- Bodies' clothes, shoes, hair, beards and the modelled plate harness in `assets/mhparts2/` are this project's own work, made by the scripts in `tools/mh/mend/` on the MakeHuman base mesh (CC0); the cloth starts from the drapes credited above.
+- `atlas/`: see `atlas/credits.txt`.

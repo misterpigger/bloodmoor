@@ -83,6 +83,19 @@ export function reactAI(f,t,d,reach,speed,point,style,threat){
     a.phase==='strike'||a.phase==='windup'&&a.pt>.14||d>reach+1.52)return;
  const m=f.duel,dx=t.pos.x-f.pos.x,dz=t.pos.z-f.pos.z;
  if(dx*m.front.x+dz*m.front.z<.24*d)return;
+ // (Build 332) A man sees the wind-up, not just the blade once it is flying: by then his guard came up after the blow had landed, and
+ // forty seconds of fighting had three parries in it. Read it once a wind-up, better with skill, and bring the guard to that side in time.
+ const w=t.ai;
+ if(w&&!t.isPlayer&&!t.remote&&w.phase==='windup'&&w.atk&&!w.atk.thrust&&w.pt>.13&&a.readOf!==w.atk&&a.phase==='guard'&&f.sword&&f.sword.def.kind!=='fist'){
+  a.readOf=w.atk;
+  if(Math.random()<.16+a.skill*.62+(style==='wary'?.14:style==='hot'?-.16:0)){
+   a.threatCd=.7;a.seenMotion=null;
+   a.watchX=-w.atk.s[0]*.86;a.watchY=w.atk.s[1]*.9;
+   a.blockDelay=Math.max(.07,a.react*.7);
+   a.block=a.blockDelay+Math.max(.16,(w.setTime||.35)-w.pt)+.3;
+   return;
+  }
+ }else if(!w||w.phase!=='windup')a.readOf=null;
  const move=speed>2.7&&threat(f);
  if(!move&&!point&&!(t.commit&&speed>4.5))return;
  const cautious=style==='wary',bold=style==='hot';
@@ -96,7 +109,7 @@ export function reactAI(f,t,d,reach,speed,point,style,threat){
  a.watchX=(p.x-f.chest.x)*m.side.x+(p.z-f.chest.z)*m.side.z;
  a.watchY=p.y-f.chest.y;
  a.blockDelay=Math.max(.085,Math.min(.265,a.react*(cautious?.8:bold?1.13:1)));
- a.block=a.blockDelay+(bold?.21:cautious?.36:.29);
+ a.block=a.blockDelay+(bold?.26:cautious?.42:.35);
  if(a.phase==='windup'){a.pt=0;a.phase='guard'}
 }
 export function deflect(f,now){

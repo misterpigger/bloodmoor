@@ -1,3 +1,0 @@
-import {boot} from './harness.mjs';
-const {page,start,tick}=await boot({render:false});await start('team','tavern');await tick(900);
-console.log(await page.evaluate(()=>{const g=window.__game,a=g.fighters[0].duel,M=a.constructor,N=new M(g.fighters[0]);const k=new Set(),fk=new Set(),ob=new Set();for(const f of g.fighters)if(f.duel){for(const [x,v] of Object.entries(f.duel)){if(typeof v==='number'&&N[x]===undefined)k.add(x);if(v&&typeof v==='object'&&N[x]===undefined)ob.add(x);}for(const ft of f.duel.feet)for(const [x,v] of Object.entries(ft))if(typeof v==='number'&&N.feet[0][x]===undefined)fk.add(x);}return JSON.stringify([...k])+'\nFEET '+JSON.stringify([...fk])+' N '+JSON.stringify(Object.keys(N.feet[0]))+'\nOBJ '+JSON.stringify([...ob]);}));process.exit(0);
