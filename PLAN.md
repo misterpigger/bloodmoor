@@ -105,3 +105,4 @@ A castle to explore the way the crypt is explored, after the crypt is right. The
 - 329: Test switches ?calm (body follows swings less) for the player to try with ?pf and &tret=.85&brk=320.
 - 330: off arm no longer shakes at the edge of the aim box; calmer body and less blade overshoot by default; sleeves, hems and belts refitted, creases on all cloth; filmic grade, flame glow per map, steel and mail neutral, even skin tone. Next: ChatGPT's branch (bundle not received yet), axe/greatsword off arm, forest on the Road, faces and beards, crypt levels.
 - 332 (`next/`, trial): the two versions of the game combined. The main page is still Build 330 until the player has played it and said yes.
+- 333 (`next/`): duels no longer always full harness and longswords; blows through armour are felt.

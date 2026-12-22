@@ -534,7 +534,7 @@ const RDCAM={on:false,off:new THREE.Vector3()},_rq1=new THREE.Quaternion(),_rq2=
 const wrapA=a=>{if(!Number.isFinite(a))return 0;if(a>20||a<-20)a%=Math.PI*2;while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a;};   // (Build 189) a huge angle used to loop forever (past ~1e16, subtracting 2π changes nothing) and froze the game
 let seed=1337; const srand=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
 const Y_AXIS=V(0,1,0);
-const BUILD=332;
+const BUILD=333;
 import {fallView} from './motion375/fallView.js';
 import {settleSwing} from './motion375/posture.js';
 import {finishWrists} from './motion399/arms.js';
@@ -7640,7 +7640,8 @@ const ESTATE_LIGHT=`
  #endif
 `;
 const estateSet=new WeakSet();
-function estateShader(m){
+const NOEST=/[?&]noestate\b/.test(location.search);
+function estateShader(m){if(NOEST)return;
  if(!m?.isMeshStandardMaterial||estateSet.has(m)||m.transparent)return;
  estateSet.add(m);
  const prev=m.onBeforeCompile,key=m.customProgramCacheKey();
@@ -21116,6 +21117,7 @@ function initFighterCard(){
 // Battle royale is the open match above. Duel, Tournament and Gauntlet run in the Arena with the ring off, one round at a time.
 let RUN=null,END=null,MODEHUD=['',''];
 try{const m=localStorage.getItem('bloodmoor-mode');if(['br','duel','tourney','gauntlet','yard','raid','team','career','watch'].includes(m))MODE=m;}catch(e){}
+const DUEL_FIRST=[0,1,2,4];
 const KITS=[['arming',['kettle'],'Arming swords'],['longsword',['nasal','mail'],'Longswords'],['axe',['bascinet'],'Axes'],['mace',['greathelm','plate'],'Maces in plate'],['spear',['kettle','mail'],'Spears'],['greatsword',['bascinet','mail'],'Greatswords'],['fists',[],'Bare hands'],['falchion',['kettle','brigandine'],'Falchions'],['warhammer',['bascinet','plate'],'War hammers in plate'],['poleaxe',['bascinet','plate'],'Poleaxes in plate'],['glaive',['kettle','mail'],'Glaives']];   /* (Build 205: new kits go after the first seven; the gauntlet's tiers index the first six) */const KITS_T=KITS.filter(k=>k[0]!=='fists');
 const BOT_NAMES=()=>[...NAMES].sort(()=>Math.random()-.5);
 function humans(){const me=ME(),h=[{ctl:'me',name:me.name,pal:me.pal,look:me.look,ch:me.ch,kit:me.kit,human:true,pref:SIDE_PREF}];if(NET.mode==='host')for(const x of NET.conns.filter(q=>q.hello))h.push({ctl:x,name:x.name,pal:x.pal||PALETTES[(h.length*5)%PALETTES.length],look:x.look,ch:x.ch||'',kit:CHAR_BY[x.ch]?CHAR_BY[x.ch].kit:null,human:true,pref:x.side|0});return h;}
@@ -21787,7 +21789,7 @@ function duelRound(){
   const trial=!NET.mode&&!R.tour&&!R.fair&&!MAPS[curMap].brawl;
   const pair=trial&&yardTrial.has('pair'),guard=trial&&(pair||yardTrial.has('buckler')),ring=trial&&yardTrial.has('wrestle');
   const plain=trial&&curMap==='arena'&&yardTrial.has('light');
-  const kit=R.spar?['fists',[],'Bare hands']:plain?['arming',[],'In shirtsleeves']:guard?['arming',['sallet','gothic','gvambraces','ggreaves'],pair?'Paired arms':'Bucklers']:ring?['fists',[],'Wrestling']:R.fair?.kit==='gloves'?['fists',[],'Bare hands']:(R.fair?R.fair.kit==='harness':featured||R.tour)?['longsword',['sallet','gothic','gvambraces','ggreaves'],'Longswords in harness']:KITS[(Math.random()*KITS.length)|0];roundSetup();
+  const kit=R.spar?['fists',[],'Bare hands']:plain?['arming',[],'In shirtsleeves']:guard?['arming',['sallet','gothic','gvambraces','ggreaves'],pair?'Paired arms':'Bucklers']:ring?['fists',[],'Wrestling']:R.fair?.kit==='gloves'?['fists',[],'Bare hands']:R.fair?.kit==='harness'?['longsword',['sallet','gothic','gvambraces','ggreaves'],'Longswords in harness']:/* (Build 333) a different weapon every round, lightly armoured in the first: every duel had been full harness and longswords, where a cut does nothing */KITS[window.__kit??(R.round<=1&&!R.tour?DUEL_FIRST[(Math.random()*DUEL_FIRST.length)|0]:(Math.random()*KITS.length)|0)];roundSetup();
   if(plain&&!R.b.human&&!R.b.uniform386){
     R.b.look={...DEF_LOOK, ...R.b.look,o:4,ft:2,hd:0,mk:0,sc:0};
     R.b.pal=PALETTES[1];R.b.uniform386=true

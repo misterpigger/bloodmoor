@@ -21,11 +21,11 @@ export function absorb(B,slot,mode,raw,damage,prot,pen,surface=null){
  // The generic piercing modifier already in damage must not also
  // subtract most of the force of a blunt contact.
  const blunt=mode==='blunt'||mode==='haft'||mode==='flat';
- const fraction=point?(mail?.32:.30-.16*quality):mail?.255:.245-.15*quality;
+ const fraction=point?(mail?.5:.36-.16*quality):mail?.44:.31-.14*quality/* (Build 333) through armour a good blow is felt: 4 damage a hit through harness, 9 through mail, was hitting a post */;
  const crush=(mail?.78:.76-.18*quality)+.065*load;
  const force=breach?damage*.9:blunt?stress*crush:stress*fraction;
  const transfer=force*(.52+.48*inc)*(1+.58*wear+.17*load*inc);
- const hp=Math.min(raw,breach?44:blunt?51:mail?29:point?23:18,transfer+load*wear*5);
+ const hp=Math.min(raw,breach?58:blunt?58:mail?44:point?30:27,transfer+load*wear*5);
  const next=sat(wear+load*(cut?.145:.21)*(1-.28*quality));
  if(spots)spots[region]=next;
  item.fatigue=Math.max(item.fatigue||0,next);
