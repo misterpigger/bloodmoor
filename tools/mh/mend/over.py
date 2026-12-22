@@ -54,13 +54,20 @@ def put(H,A,b,D,cov):
         v=D[q][us];v=np.round(np.clip(v,-1,1)*127) if q=='N' else v;A[b+k]=np.asarray(v).astype(t);H['layout'][b+k]=None
     A[b+'index']=re[D['F']].astype('u2');H['layout'][b+'index']=None;A[b+'cov']=np.asarray(cov).astype('u2');H['layout'][b+'cov']=None
 new=lambda i:({'id':i,'kind':'cloth','builds':{},'perBuild':True,'tex':{},'layout':{}},{})
-HM,AM=new('mail');HB,AB=new('brig');HD,AD=new('braies');Hk,Ak=read(SRC+'/aketon.bin')
+HM,AM=new('mail');HU,AU=new('mailu');HB,AB=new('brig');HD,AD=new('braies');Hk,Ak=read(SRC+'/aketon.bin')
 for bi,b in enumerate('ABCD'):
     J=json.load(open(f'{BD}/body{bi}.json'))['J'];ny=J['Neck'][1];ax=J['LeftArm'][0];hy=J['Hips'][1];zc=J['LeftArm'][2]+.012;B=load(b);BP=B['P'];nm=list(B['names']);nj=int(B['J'].max())+1
     P=Ak[b+'pos'].astype(float);D=dict(P=P,N=unit(Ak[b+'nor'].astype(float)),UV=Ak[b+'uv'].astype(float),LO=Ak[b+'loose'].astype(float),SI=Ak[b+'si'].astype(int),SW=Ak[b+'sw'].astype(int),F=Ak[b+'index'].astype(int));D=main_piece(D) if False else D
     # everything above the neck's base goes (the aketon's standing collar), and the rolled edges with it
     neck=lambda X,rx,rz,z0,d:np.where((np.abs(X[:,0])<.2)&(X[:,1]>1.36),np.maximum((np.hypot(X[:,0]/rx,(X[:,2]-z0)/rz)-1)*rx,(ny-.046-d-.50*(X[:,2]-zc))-X[:,1]),1.)
     M=clip(D,np.where(np.abs(D['P'][:,0])<.45,D['P'][:,1]-.655,1.));M=clip(M,.690-np.abs(M['P'][:,0]));M=even(M,.0065,8);put(HM,AM,b,M,[])
+    # the same shirt drawn in close: what shows between the plates of a harness
+    Mu=clip(D,np.where(np.abs(D['P'][:,0])<.45,D['P'][:,1]-.775,1.));Mu=clip(Mu,J['LeftForeArm'][0]+.05-np.abs(Mu['P'][:,0]));Mu=even(Mu,-.0045,10)
+    tb=cKDTree(BP);BN=unit(B['N'])
+    for _ in range(2):   # close over the body, so the plates can be too; the skirt hangs free
+        X=Mu['P'];d,j=tb.query(X,k=8);w=1/(d+2e-3)**2;w/=w.sum(1,keepdims=True);n=unit((BN[j]*w[...,None]).sum(1));h=(((X[:,None]-BP[j])*n[:,None]).sum(-1)*w).sum(1);tgt=np.where(h>.0085,.0085,h);k=np.where(np.abs(X[:,0])>.24,1.,np.clip((X[:,1]-.885)/.05,0,1));Mu['P']=X-n*((h-tgt)*k)[:,None]
+    Mu=even(Mu,.0,4);Mu['LO']=Mu['LO']*.35*np.clip((.88-Mu['P'][:,1])/.08,0,1)
+    put(HU,AU,b,Mu,[])
     # the brigandine: a sleeveless coat, scooped at the neck, cut out round the shoulder, to the hip
     G=clip(D,neck(D['P'],.106,.130,.014,.030));G=clip(G,np.where(np.abs(G['P'][:,0])<.45,G['P'][:,1]-(hy-.105),1.))
     X=G['P'];y0=J['LeftArm'][1];arm=np.maximum(0,(X[:,1]-(y0-.16))/.16);xl=ax-.006-.030*np.clip(arm,0,1)**1.5+.02*np.clip(1-arm,0,1)**2;G=clip(G,xl-np.abs(X[:,0]))
@@ -97,4 +104,4 @@ for bi,b in enumerate('ABCD'):
     cv=np.where((BP[:,1]<hy+.075)&(BP[:,1]>.62)&(np.abs(BP[:,0])<.3))[0]
     put(HD,AD,b,dict(P=np.concatenate([V,V*m]),N=np.concatenate([N_,N_*m]),UV=np.concatenate([uv,uv]),LO=np.concatenate([lo,lo]),SI=np.concatenate([o,mir[o]]),SW=np.concatenate([w,w]),F=np.concatenate([q,q[:,::-1]+len(V)])),cv)
     print(b,'mail',len(AM[b+'pos']),'brig',len(AB[b+'pos']),'braies',len(AD[b+'pos']),'crotch %.3f'%crot)
-write(DST+'/mail.bin',HM,AM);write(DST+'/brig.bin',HB,AB);write(DST+'/braies.bin',HD,AD)
+write(DST+'/mail.bin',HM,AM);write(DST+'/mailu.bin',HU,AU);write(DST+'/brig.bin',HB,AB);write(DST+'/braies.bin',HD,AD)

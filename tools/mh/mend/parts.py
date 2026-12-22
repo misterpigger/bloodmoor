@@ -1,7 +1,9 @@
 # read / write assets/mhparts/<id>.bin
 import json,struct,numpy as np
 def read(path):
-    b=open(path,'rb').read();assert b[:4]==b'BMP1';hl=struct.unpack('<I',b[4:8])[0];H=json.loads(b[8:8+hl]);base=8+hl;A={}
+    b=open(path,'rb').read()
+    if b[:2]==b'\x1f\x8b':import gzip;b=gzip.decompress(b)
+    assert b[:4]==b'BMP1';hl=struct.unpack('<I',b[4:8])[0];H=json.loads(b[8:8+hl]);base=8+hl;A={}
     for k,(o,t,sh) in H['layout'].items():
         n=int(np.prod(sh));A[k]=np.frombuffer(b,dtype=np.dtype(t),count=n,offset=base+o).reshape(sh).copy()
     return H,A

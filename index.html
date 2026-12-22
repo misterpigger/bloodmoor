@@ -5763,15 +5763,15 @@ function sh_detail(m){const pre=m.onBeforeCompile,U={uDet:{value:mhDetail()}};m.
 // each shell a little further out and thinner, cut into strands in the shader, so short hair has real volume and catches light
 const HAIR_STYLE=[null,{len:.004,n:4},{len:.009,n:6},{len:.017,n:8}];
 // ---- MakeHuman parts (Build 126): real hair, beards, brows and lashes from the MakeHuman asset packs (CC0 / CC-BY, see CREDITS.md),
-// fitted to each of the four builds offline (tools/mh/parts) and skinned to the same skeleton: assets/mhparts/<id>.bin holds, per build,
+// fitted to each of the four builds offline (tools/mh/parts) and skinned to the same skeleton: assets/mhparts2/<id>.bin holds, per build,
 // positions, normals and skin weights, with uv and triangles shared. Hair and beard textures are grey strands with alpha; the look's
 // colour tints them. Loaded on demand and cached; a part arrives a moment after the body and is dropped if the body was replaced
 const MHP=new Map(),MHP_TEX=new Map(),GARB_BIT={};
-function mhPart(id){if(!MHP.has(id))MHP.set(id,fetch('assets/mhparts/'+id+'.bin').then(r=>r.ok?r.arrayBuffer():null).then(ab=>{if(!ab)return null;const dv=new DataView(ab);if(dv.getUint32(0,true)!==0x31504d42)return null;
+function mhPart(id){if(!MHP.has(id))MHP.set(id,fetch('assets/mhparts2/'+id+'.bin').then(r=>r.ok?r.arrayBuffer():null).then(ab=>{if(!ab)return null;const z=new Uint8Array(ab,0,2);return z[0]===31&&z[1]===139?new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():ab;}   /* (Build 331) the parts are gzipped: a third to a half the download */).then(ab=>{if(!ab)return null;const dv=new DataView(ab);if(dv.getUint32(0,true)!==0x31504d42)return null;
   const hl=dv.getUint32(4,true),H=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,8,hl))),base=8+hl,A={};
   const C={float32:Float32Array,uint16:Uint16Array,uint32:Uint32Array,int8:Int8Array,uint8:Uint8Array};
   for(const [k,[o,t,sh]] of Object.entries(H.layout)){const T=C[t];A[k]=new T(ab,base+o,sh.reduce((a,b)=>a*b,1));}return {H,A,geo:{}};}).catch(()=>null));return MHP.get(id);}
-function mhPartTex(u,srgb){if(!MHP_TEX.has(u)){const t=new THREE.TextureLoader().load('assets/mhparts/'+u);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=MAXANI;MHP_TEX.set(u,t);}return MHP_TEX.get(u);}
+function mhPartTex(u,srgb){if(!MHP_TEX.has(u)){const t=new THREE.TextureLoader().load('assets/mhparts2/'+u);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=MAXANI;MHP_TEX.set(u,t);}return MHP_TEX.get(u);}
 // strand beards (Build 127): grown once on build A by tools/mh/garb/hairgen.py, each vertex tied to the body vertex under it (anchor) by an
 // offset, so the same beard sits on any build's own face; normals are the skin's, skinned wholly to the head
 function strandGeo(P,body){const gb=body.geometry,k=gb.uuid;if(P.geo[k])return P.geo[k];const A=P.A,n=P.H.nv,bp=gb.attributes.position.array,bn=gb.attributes.normal.array;
@@ -7368,7 +7368,19 @@ function suitParts(body){if(SUIT.cache.has(body.name))return SUIT.cache.get(body
     add('sallet',make('helm',hf,()=>[['Head',1]]));add('sallet',make('bevor',(v,n)=>{hf(v,n);v.x=M.hx+(v.x-M.hx)*BEV_K[0];v.z=M.hz+K.fwd+(v.z-M.hz-K.fwd)*BEV_K[1];v.y+=BEV_K[2];},()=>[['Head',1]]));}   /* (Build 301) the bevor a little wider and deeper and a centimetre higher: the cheeks and jaw showed between it and the sallet's edge */
   SUIT.cache.set(body.name,out);return out;}
 let BEV_K=(new URLSearchParams(location.search).get('bevk')||'1.1,1.08,.008').split(',').map(Number);
-function platePieces(body,def){const M=bodyMarks(body),J={};for(const k in M.J)J[k]=V(M.J[k].x,M.J[k].y,M.J[k].z);const ck='plate|'+body.name+'|'+def.id;if(FIT_CACHE.has(ck))return FIT_CACHE.get(ck);
+// (Build 331) the plate harness as a modelled one: tools/mh/mend/harness.py builds every plate with its rolled edges, rivets, straps and buckles round each build's own body, and
+// bake_harness.py bakes the shade between them and paints the steel. ?oldharness is the lofted one
+const HARN=!/[?&]oldharness\b/.test(location.search);let HARN_M=null;
+function harnMat(){if(HARN_M)return HARN_M;const L=(f,c)=>{const t=new THREE.TextureLoader().load('assets/mhparts2/harness_'+f+'.webp');if(c)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=MAXANI;return t;},o=L('orm');
+  const m=std({map:L('d',true),normalMap:L('n'),aoMap:o,roughnessMap:o,metalnessMap:o,roughness:1,metalness:1,envMapIntensity:1.05,side:THREE.DoubleSide});m.normalScale.set(.9,.9);m.aoMapIntensity=.9;
+  m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+    {float rl=dot(radiance,vec3(.3,.59,.11));radiance=mix(radiance,vec3(rl),.5*metalnessFactor);}   /* steel mirrors the sky's light more than its blue */`).replace('#include <aomap_fragment>',`#include <aomap_fragment>
+    {float aoS=texture2D(aoMap,vAoMapUv).r;reflectedLight.directSpecular*=mix(.35,1.,aoS);reflectedLight.directDiffuse*=mix(.5,1.,aoS);}`);};
+  m.customProgramCacheKey=()=>'bm-harness';return HARN_M=m;}
+function platePieces(body,def){if(HARN&&!def.goth){const k={plate:'body',vambraces:'arms',greaves:'legs'}[def.cls],h=k&&overPart('harness_'+k,body);if(h){const o=[[h,harnMat()]];if(k==='body'){const u=overPart('mailu',body);if(u)o.push([u,mailMat]);}
+    if(k==='arms')o.push([fitShell(body,'glove',{keep:(v,P,w)=>w(v,['Hands*'])>.45,off:.0042,smooth:1,bodySmooth:0,minK:.97,rim:.001,bones:null}),gloveMat]);return o;}}
+  return platePieces0(body,def);}
+function platePieces0(body,def){const M=bodyMarks(body),J={};for(const k in M.J)J[k]=V(M.J[k].x,M.J[k].y,M.J[k].z);const ck='plate|'+body.name+'|'+def.id;if(FIT_CACHE.has(ck))return FIT_CACHE.get(ck);
   const {W}=bodyBoneW(body),arms=['LeftArm','RightArm','LeftForeArm','RightForeArm','LeftHand','RightHand'],legs=['LeftUpLeg','RightUpLeg','LeftLeg','RightLeg'],out=[];
   const G=!!def.goth,PM=G?gothFitMat:steelFitMat;const SU=SUIT.on&&SUIT.body&&!G&&MDL_SCN.w_suit?suitParts(body):null;   /* (Build 285) the modelled harness takes the place of every lofted plate, strap and buckle; the mail and gloves under them stay */
   const S=(g,mat)=>{if(SU&&mat!==mailMat&&mat!==gloveMat)return;out.push([g,mat]);};
@@ -7481,6 +7493,7 @@ function helmPieces(body,def){const M=bodyMarks(body),J={};for(const k in M.J)J[
   const ey=M.ey,top=(J.HeadTop_End?J.HeadTop_End.y:ey+.11),out=[],cx=M.hx,cz=M.hz;
   const S=(g,mat,bone='Head')=>{bindRigid(g,bone,body);out.push([g,mat]);};
   const aventail=(yb)=>out.push([fitShell(body,'aventail'+yb.toFixed(3),{keep:(v,P,w)=>{const y=P.getY(v);return w(v,['Neck','Head','Spine2','LeftShoulder','RightShoulder'])>.5&&w(v,['LeftArm','RightArm'])<.2&&y>J.Neck.y-.09&&y<yb&&(y<ey-.1||P.getZ(v)<M.ez-.07)&&!(P.getZ(v)>M.ez-.06&&y>ey-.13);},off:.03,smooth:6,rim:.003,bones:['Neck','Head','Spine2'],fallback:'Neck'}),mailMat]);
+  if(HARN&&(def.id==='kettle'||def.id==='nasal')){const h=overPart('harness_'+def.id,body);if(h){out.push([h,harnMat()]);aventail(def.id==='kettle'?ey+.02:ey-.03);return out;}}   /* (Build 331) raised with the harness and on its steel */
   if(def.id==='kettle'){
     // a kettle hat: a round bowl with a low comb, riveted to a broad brim that slopes down and out
     S(helmLoft(M,{kind:'round',clr:.024,yC:ey+.035,yT:top+.035,rimY:()=>ey+.035,ridge:[.18,.004],rivets:14}),steelFitMat);
@@ -7606,7 +7619,7 @@ function helmPieces(body,def){const M=bodyMarks(body),J={};for(const k in M.J)J[
 const BARB={clr:.03,up:.035,fwd:.012};mdl('w_barbute');
 
 // (Build 331) the hauberk and the brigandine are cut from the finished aketon (tools/mh/mend/over.py), so they hang like the coat under them; the body-grown shells stand in until the file is here
-const OVERP={};for(const id of ['mail','brig'])mhPart(id).then(P=>{OVERP[id]=P;});
+const OVERP={};for(const id of ['mail','brig','mailu','harness_body','harness_arms','harness_legs','harness_kettle','harness_nasal'])mhPart(id).then(P=>{OVERP[id]=P;});
 function overPart(id,body){const P=OVERP[id];if(!P||body.name.includes('~')||/[?&]oldover\b/.test(location.search))return null;return mhPartGeo(P,(body.name.match(/MH_Body_([ABCD])/)||[])[1]||'A');}
 function fitPieces(body,def){if(!OLD_PLATE&&(def.cls==='plate'||def.cls==='vambraces'||def.cls==='greaves'))return platePieces(body,def);if(!OLD_PLATE&&def.slot==='head')return helmPieces(body,def);const M=bodyMarks(body),J=M.J,hy=J.Hips.y,ey=M.ey,ez=M.ez;
   const arm=['LeftShoulder','RightShoulder','LeftArm','RightArm','LeftForeArm','RightForeArm','LeftHand','RightHand'],torso=['Hips','Spine','Spine1','Spine2'],neck=['Neck','Head'];
@@ -7686,7 +7699,7 @@ function finishMat(m,af){const F=FIN[af|0];if(!F||!m)return m;const k=m.uuid+'|'
   if(F.mul)x.color.multiplyScalar(F.mul);else x.color.setHex(F.set).multiplyScalar(rel);x.roughness=Math.max(m.roughness,F.r*(m===mailMat?1.2:1));x.metalness=F.mt;FIN_CACHE.set(k,x);return x;}
 function dyedMat(m,col){const k=m.uuid+'|'+col;let x=FIN_CACHE.get(k);if(x)return x;x=m.clone();x.onBeforeCompile=m.onBeforeCompile;if(m.customProgramCacheKey)x.customProgramCacheKey=m.customProgramCacheKey;x.color.set(col);{const h={};x.color.getHSL(h);x.color.setHSL(h.h,h.s*.6,Math.min(.5,h.l*1.12));}   /* (Build 330: vegetable dye on wool velvet, not enamel) */if(x.sheen)x.sheenColor.copy(x.color).lerp(new THREE.Color(1,1,1),.25);FIN_CACHE.set(k,x);return x;}
 function suitFin(af){af=af|0;if(!af)return SUIT.mat;const F=SUIT.fin||(SUIT.fin={});if(!F[af]){const m=F[af]=SUIT.mat.clone();m.name='bm-suit'+af;if(af===1){m.color.setRGB(.3,.3,.32);m.roughness=1.15;}else if(af===2){m.color.setRGB(.62,.4,.3);}else{m.color.setRGB(1.25,1.0,.55);}}return F[af];}   /* (Build 285) the wardrobe's armour finishes on the modelled harness: a tint over its own textures (blackened, russet, gilt) */
-function armourMat(mat,f){const look=f.look||{},pal=f.pal;if(SUIT.mat&&mat===SUIT.mat)return suitFin(look.af);if(mat===brigMat&&pal)return dyedMat(brigMat,pal[0]);return FINISHABLE.has(mat)?finishMat(mat,look.af):mat;}
+function armourMat(mat,f){const look=f.look||{},pal=f.pal;if(mat===HARN_M&&HARN_M){if(!(look.af|0))return mat;const k='harn|'+look.af;let m=FIN_CACHE.get(k);if(!m){m=ownMat(mat);const q=[0,[.24,.24,.26,1.3],[.62,.38,.26,1.05],[1.35,1.02,.52,.9]][look.af|0]||[1,1,1,1];m.color.setRGB(q[0],q[1],q[2]);m.roughness=q[3];FIN_CACHE.set(k,m);}return m;}if(SUIT.mat&&mat===SUIT.mat)return suitFin(look.af);if(mat===brigMat&&pal)return dyedMat(brigMat,pal[0]);return FINISHABLE.has(mat)?finishMat(mat,look.af):mat;}
 function crestGeo(top,kind){const parts=[];
   if(kind===1){for(let i=0;i<9;i++){const a=(i/8-.5)*1.1,len=.2+.06*Math.cos(a*2),g=new THREE.ConeGeometry(.016,len,5);g.translate(0,len/2,0);   // a plume of feathers springing up and curling back
       g.rotateX(-.55-.25*Math.abs(a));g.rotateZ(a*.5);g.translate(top.x,top.y-.01,top.z-.01);parts.push(g);}}
