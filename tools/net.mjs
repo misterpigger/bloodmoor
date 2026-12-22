@@ -25,6 +25,9 @@ const code=await A.page.evaluate(()=>window.__game.NET.code);
 await B.page.evaluate(c=>{document.getElementById('joinCode').value=c;document.getElementById('joinBtn').click();},code);
 await A.page.waitForFunction(()=>window.__game.NET.conns.length&&window.__game.NET.conns[0].hello,null,{timeout:20000});
 console.log('joined room',code);
+if(process.env.NAND)await B.page.evaluate(()=>{const g=window.__game;const badf=(o,p,d,out,seen)=>{if(!o||typeof o!=='object'||d>4||seen.has(o)||o.isObject3D||o.isMaterial||o.isBufferGeometry||o.isTexture)return;seen.add(o);for(const k in o){const v=o[k];if(typeof v==='number'){if(v!==v)out.push(p+k);}else if(!['f','owner','model','bones','skins'].includes(k))badf(v,p+k+'.',d+1,out,seen);}};
+ setInterval(()=>{if(window.__nd)return;for(const f of g.fighters){const h=f.bones&&f.bones.Hips;if(!h)continue;const bb=Object.entries(f.bones).filter(([k,b])=>{const q=b.quaternion,p=b.position;return !Number.isFinite(q.x+q.y+q.z+q.w+p.x+p.y+p.z);}).map(x=>x[0]);if(bb.length){const o=[];badf(f,'',0,o,new Set());window.__nd=f.name+' alive '+f.alive+' rag '+!!f.ragdoll+' wep '+f.sword?.def.id+' BONES '+bb.join()+' FIELDS '+o.filter(x=>!/^caps|^chest|^sh[LR]|_sway|headPos/.test(x)).slice(0,120).join(' ');return;}}},30);});
+if(process.env.NSTK)for(const X of [A,B]){X.page.on('console',m=>{if(m.text().startsWith('NSTK'))console.log(X===A?'HOST':'FRIEND',m.text().slice(0,900));});await X.page.evaluate(()=>{const e=console.error;let n=0;console.error=(...a)=>{if(n++<2)console.log('NSTK '+String(a[0]).slice(0,60)+' '+new Error().stack.split('\n').slice(2,9).join(' | '));e(...a);};});}
 const probe=()=>{const g=window.__game;let nan=0;const fs=g.fighters.map(f=>{if(!isFinite(f.pos.x+f.pos.y+f.pos.z))nan++;const H=f.ragdoll&&f.ragdoll.P.Head;
     return {n:f.name,x:f.pos.x,z:f.pos.z,a:f.alive?1:0,rh:H?[H.x,H.y,H.z]:null};});
   return {state:g.state,n:g.fighters.length,nan,fs,me:g.player?g.player.name:null,hud:(g.MODEHUD||[]).join(' | '),err:(document.getElementById('errbox')||{}).textContent||'',bytes:window.__netBytes,
@@ -43,6 +46,8 @@ for(const [mode,map] of RUNS){
     await A.page.evaluate(()=>{const g=window.__game;for(const f of g.fighters)if(f.alive&&(f.isPlayer||f.remote))f.hp=Math.max(f.hp,70);});}
   const [a,b]=last;{const used=new Set();for(const l of b.loot){let best=9,bi=-1;a.loot.forEach((h,i)=>{if(used.has(i)||h[0]!==l[0])return;const d=Math.hypot(h[1]-l[1],h[2]-l[2]);if(d<best){best=d;bi=i;}});if(bi>=0)used.add(bi);lw=Math.max(lw,best);}}
   const kb=((await A.page.evaluate(()=>window.__netBytes))-b0)/SECS/1024;
+  if(process.env.NAND)console.log(await B.page.evaluate(()=>window.__nd||'no bad bones'));
+  if(process.env.LOOTD&&a.loot.length!==b.loot.length)console.log('host only/friend only',JSON.stringify(a.loot.map(l=>l[0]).sort()),JSON.stringify(b.loot.map(l=>l[0]).sort()));
   const ok=!nan&&!a.err&&!b.err&&b.state!=='attract'&&a.n===b.n&&a.loot.length===b.loot.length;if(!ok)bad++;
   console.log(`${ok?'ok  ':'BAD '}${mode}@${map}: fighters host ${a.n} friend ${b.n} · apart mean ${(sum/Math.max(1,cnt)).toFixed(2)} m worst ${worst.toFixed(2)} · friend's W walked ${moved.toFixed(1)} m · loot ${a.loot.length}/${b.loot.length} (worst ${lw.toFixed(2)} m) · the dead's heads within ${rw.toFixed(2)} m · NaN ${nan} · host sends ${kb.toFixed(0)} kB/s · friend's HUD: ${b.hud}${a.err?' · HOST ERROR '+a.err:''}${b.err?' · FRIEND ERROR '+b.err:''}`);
 }

@@ -15,11 +15,16 @@ export function packPose(m,p){
  }
  return v;
 }
+// (Build 332) numbers the host's footwork and load code fills in as it runs. A guest runs neither, and one of these left undefined
+// (bracing, pivot) made the whole body's place not a number: a friend's screen drew no bodies at all.
+const idle='bracing pivot winding catchLoad runBlend flexion flexRate sideLoad pitchLoad curve swingLag hipWind runRise runArm runRock compression compressSpeed compress absorb rescue recoilPitch recoilV offCenter breath collar elbowLift elbowV elbow floatV liftHand looseArm carriage carryWeight grade hurtLoad giveTime purchase pushLoad transfer follow reachLoad drag held punch gazeLoad stanceYield settle settleV yawRate gaitYaw lookRate braceTime hitTime hitLoad windSide loadSide brake palmMix'.split(' ');
+const still='pitch touch slope grade sore shin takeoff extension lateral height drive walk avoid clearance push span time load'.split(' ');
+function rest(m,f){for(const k of idle)m[k]??=0;m.mass??=78;for(const a of m.feet)for(const k of still)a[k]??=0;return m}
 export function readPose(f,prev,v,t,Motor){
  if(!v||v.length!==size||!f.alive||f.ragdoll){f.duel=null;return}
  if(!prev||prev.length!==size)prev=v;
- const m=f.duel??=new Motor(f);
- m.grounded=!!v[0];
+ const m=f.duel??=rest(new Motor(f),f);
+ m.grounded=!!v[0];m.floorY=f.pos.y;   // where he stands: left out, the body's height was not a number
  // (Build 331) a guest never runs footController, so it has no gait of its own: every use of m.gait threw and the friend's picture stopped.
  // Work the same two weights out from how fast he is going.
  const sp=Math.hypot(f.vel?.x||0,f.vel?.z||0),ss=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};

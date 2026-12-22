@@ -1073,6 +1073,25 @@ function overlapsAny(x0,x1,z0,z1){for(const b of boxes)if(x0<b.x1&&x1>b.x0&&z0<b
 // lights / torches
 const flames=[];const torchLights=[];
 const flameMat=new THREE.SpriteMaterial({map:TX.flame,color:0xffffff,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true});
+/* (Build 332) a flame has tongues that climb, split and tear off. It was one smooth egg of light. Worked out from noise that runs upward, each flame its own */
+const FLAME_T={value:0};
+flameMat.onBeforeCompile=sh=>{sh.uniforms.uFT=FLAME_T;
+  sh.vertexShader='varying vec2 vFk;\n'+sh.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n vFk=vec2(dot(modelMatrix[3].xyz,vec3(3.17,1.3,5.71)),length(modelMatrix[1].xyz));');
+  sh.fragmentShader='uniform float uFT;varying vec2 vFk;\nfloat fh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat fn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(fh(i),fh(i+vec2(1.,0.)),f.x),mix(fh(i+vec2(0.,1.)),fh(i+vec2(1.,1.)),f.x),f.y);}\n'+
+  sh.fragmentShader.replace('#include <map_fragment>',`
+   { vec2 u=vMapUv;float big=smoothstep(.12,.5,vFk.y),t=uFT*mix(1.2,1.75,big)+vFk.x;float h=u.y;
+     vec2 q=vec2(u.x*2.6+vFk.x,h*2.1-t);
+     float a1=fn(q),a2=fn(q*2.3+vec2(4.1,-t*.8)),a3=fn(q*5.1+vec2(1.7,-t*1.9));
+     float x=(u.x-.5)*2.+((a1-.5)*1.1+(a2-.5)*.5)*h*mix(.35,1.,big);
+     float w=mix(.34,.7,big)*pow(max(0.,1.-h*.94),.72)*smoothstep(-.06,.13,h);
+     float d=1.-abs(x)/max(w,.004);
+     float body=smoothstep(.02,.5,d+(a2-.5)*1.15*h*big+(a3-.5)*.5*h*big);
+     body*=mix(1.,smoothstep(.22,.6,a1*.55+a2*.3+a3*.15+(1.-h)*.62),smoothstep(.12,.55,h)*big);
+     float hot=smoothstep(.25,1.,d)*(1.-smoothstep(.1,.72,h));
+     vec3 fc=mix(vec3(.95,.17,.025),vec3(1.,.5,.12),smoothstep(.1,.8,body));fc=mix(fc,vec3(1.,.82,.46),hot*.85);
+     fc=mix(fc,vec3(.35,.42,.9)*.6,(1.-smoothstep(.0,.13,h))*.5*(1.-big));
+     diffuseColor.rgb*=fc*1.25;diffuseColor.a*=body*(1.-smoothstep(.75,1.,h)); }`);};
+flameMat.customProgramCacheKey=()=>'flame332';
 const haloMat=new THREE.SpriteMaterial({map:TX.glow,color:0xffa050,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:.22});
 function addFlame(x,y,z,size=1,light=false,lg=1,ld=1,hs=1,col=0xffa964){
   const f=new THREE.Sprite(flameMat);f.position.set(x,y+0.18*size,z);f.scale.set(.32*size,.62*size,1);world.add(f);
@@ -1502,7 +1521,7 @@ function tarpGeo(a,h,c){const g=new THREE.BoxGeometry(2*a,h,2*c,10,4,10);g.trans
 MATS.clay=std({color:0x9c5636,roughness:.82});MATS.glaze=std({color:0x4d6236,roughness:.38});MATS.clayPale=std({color:0xb89a72,roughness:.8});
 MATS.apple=std({color:0x8e1f14,roughness:.45});MATS.apple2=std({color:0x7d8a2a,roughness:.5});MATS.cabbage=std({color:0x5d7a3a,roughness:.8});MATS.onion=std({color:0xa8743a,roughness:.6});
 MATS.bread=std({color:0x9a6430,roughness:.85});MATS.rope=std({color:0x7a6646,map:TX.wood,roughness:1});
-MATS.ember=std({color:0x1c0501,emissive:0xff3200,emissiveIntensity:.42,roughness:1});   /* (Build 226: at .9 the tone curve turned the coals into pink blocks) */MATS.coal=std({color:0x161210,roughness:1});
+MATS.ember=std({color:0x1c0501,emissive:0xd02200,emissiveIntensity:.26,roughness:1});   /* (Build 226: at .9 the tone curve turned the coals into pink blocks) */MATS.coal=std({color:0x161210,roughness:1});
 function ownGroup(x,z,ry,fn){const prev=GEO_TARGET;GEO_TARGET={};fn();const G=new THREE.Group();
   for(const k in GEO_TARGET){const m=new THREE.Mesh(mergeGeometries(GEO_TARGET[k]),MATS[k]);m.castShadow=m.receiveShadow=true;G.add(m);}
   GEO_TARGET=prev;G.position.set(x,0,z);G.rotation.y=ry;world.add(G);return G;}
@@ -2697,10 +2716,10 @@ function buildWorld(){
       }
     }
   }
-  const rg=[road(0,0,6.8,162,0),road(0,0,6.8,162,Math.PI/2)];
+  const rg=[road(0,0,6.8,162,0),road(0,0,6.8,162,Math.PI/2)];let _rl=0;   /* (Build 332) streets that cross lie a few millimetres apart: laid at one height they fought each other in lines across the cobbles */
   for(const d of [-36,36])rg.push(road(d,0,5.9,78,0),road(0,d,5.9,78,Math.PI/2));
   const paving=road(0,1,town===2?18:22,23,0);
-  paving.translate(0,.009,0);rg.push(paving);
+  rg.forEach(g=>g.translate(0,.0035*_rl++,0));paving.translate(0,.034,0);rg.push(paving);
   const roads=new THREE.Mesh(mergeGeometries(rg.map(g=>g.index?g.toNonIndexed():g)),roadMat);
   roads.receiveShadow=true;world.add(roads);
   buildTower(0,-9.5);buildChurch(22,22);
@@ -5836,7 +5855,7 @@ for(const k of ['lime','limeDark','stone','stoneLight','ashlar','beam','plaster0
 weather(MATS.yardGround,'yardground');for(const k of ['yardPlaster','yardGround','yardTimber','yardBoards','yardTile','stone','beam','woodPale','propWood'])if(MATS[k])setTimeout(()=>bakeMat(MATS[k]),0);
 MATS.yardGround.envMapIntensity=.5;weather(MATS.yardPlaster,'yardwall');for(const k of ['yardTimber','yardBoards','yardTile'])weather(MATS[k],'wall');
 for(const k of ['gravel','sand'])if(MATS[k]){weather(MATS[k],k==='sand'?'ringfloor':'ground');MATS[k].envMapIntensity=.5;}   /* (Build 269) less sky fill on the fighting floor, so the sun's shadows are dark and hard-edged on it */
-weather(MATS.meadow,'meadow');
+weather(MATS.meadow,'meadow');MATS.meadow.envMapIntensity=.35;
 // clearWorld resets the sink radius before other maps reuse these materials.
 weather(holeMat(MATS.villageGround),'ground');
 holeMat(MATS.cobble);
@@ -5857,7 +5876,7 @@ const PHOTO={yardwall:{mats:{yardPlaster:{rep:.3,ns:1.,col:0xf6eedc}}},yardwood:
   ground:{mats:{roadDirt:{rep:1.55,ns:1.37,col:0xc9a784},gravel:{rep:4,ns:1.3,col:0xece6dc},yardGround:{rep:4,ns:1.04,col:0xf6f2ea}}},
   plaster:{mats:{plaster0:{rep:.75,ns:1.1,col:0xf4ecdc},plaster1:{rep:.75,ns:1.1,col:0xf0d8ae},plaster2:{rep:.75,ns:1.1,col:0xd8d2c6}}},   // village houses (rep: the geometry's UV unit / the scan's real size)
   timber:{mats:{cutOak:{rep:1.3,ns:.77,col:0xffe6bb},cooperOak:{rep:1.46,ns:1.45,col:0xd19c68},beam:{rep:3,ns:1.2,col:0x6a5644},wood:{rep:2,ns:1.1,col:0xb09a82},woodPale:{rep:2,ns:1.1,col:0xd2c4b0},propWood:{rep:2,ns:1.1,col:0xa88a6c},palisade:{rep:3,ns:1.2,col:0x6e5c4c}}},thatch:{mats:{thatch:{rep:1.5,ns:1.4,col:0xe6c088},cryptStraw:{rep:1,ns:1.6,col:0xf0d088}}},
-  ashlar:{mats:{cutStone:{rep:.82,ns:.61,col:0xfff0d7},closeStone:{rep:.64,ns:1.28,col:0xb9c3cf},ashlar:{rep:.67,ns:1.3,col:0xd3cdc2},cryptVault:{rep:.78,ns:.86,col:0xa1988b},towerStone:{rep:.67,ns:1.3,col:0xc8bcaa},towerQuoin:{rep:.67,ns:1.3,col:0xf4ece0}}},
+  ashlar:{mats:{cutStone:{rep:.82,ns:.61,col:0xfff0d7},closeStone:{rep:.64,ns:1.28,col:0xb9c3cf},ashlar:{rep:.67,ns:1.9,col:0xd3cdc2},cryptVault:{rep:.78,ns:.86,col:0xa1988b},towerStone:{rep:.67,ns:1.3,col:0xc8bcaa},towerQuoin:{rep:.67,ns:1.3,col:0xf4ece0}}},
   slate:{mats:{slate:{rep:.8,ns:1.3,col:0x8e949c},towerSlate:{rep:.8,ns:1.3,col:0x8e949c}}},
   wood2:{grainOnly:true,mats:{floorPlank:{rep:1,ns:.58,col:0xeacdb3}}},boards:{mats:{boards:{rep:1,ns:1.2,col:0xe0c8b0},woodLight:{rep:1,ns:1.2,col:0xf4e2cc}}},
   grass:{mats:{villageGround:{rep:3.5,ns:1,col:0xb4c496}}},meadow:{mats:{meadow:{rep:2.6,ns:1,col:0x7ca65a}}},bark:{mats:{bark:{rep:1,ns:1.4,col:0xb8ac9c}}},
@@ -6368,17 +6387,17 @@ function cheer(x,gasp){netEv(['C',x,gasp?1:0]);crowdU.uCheer.value=Math.min(1.3,
 function makeEnv(stops){const c=mkCanvas(256,128),g=c.getContext('2d');const gr=g.createLinearGradient(0,0,0,128);stops.forEach(([o,col])=>gr.addColorStop(o,col));g.fillStyle=gr;g.fillRect(0,0,256,128);
   const t=new THREE.CanvasTexture(c);t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;return new THREE.PMREMGenerator(renderer).fromEquirectangular(t).texture;}
 const LIGHTS={
-  dusk:{crv:.5,sat:.86,fog:0x34405c,dens:.03,top:0x0a1230,mid:0x26355c,hor:0x6e5a6c,glow:0xd2804e,glowDir:[.55,0,-.84],stars:1,hs:0x7383a6,hg:0x2e2720,hi:.8,sun:0xb6c4ee,si:1.45,dir:[-.45,.62,.64],moon:true,exp:1.25,cool:1,halo:.12,
+  dusk:{crv:.85,sat:.9,fog:0x34405c,dens:.03,top:0x0a1230,mid:0x26355c,hor:0x6e5a6c,glow:0xd2804e,glowDir:[.55,0,-.84],stars:1,hs:0x7383a6,hg:0x2e2720,hi:.8,sun:0xb6c4ee,si:1.45,dir:[-.45,.62,.64],moon:true,exp:1.25,cool:1,halo:.12,
     env:[[0,'#0c1530'],[.4,'#2c3c66'],[.5,'#9a6c5a'],[.53,'#2a2218'],[1,'#0e0b08']]},
   day:{fire:.03,fog:0xd6cdbb,dens:.0055,top:0x3f6fae,mid:0x8fb0cf,hor:0xe2d6bf,glow:0xfff0cc,glowDir:[.42,.55,-.7],stars:0,hs:0xa3bccb,hg:0x8f7a5e,hi:.52,sun:0xffe4c4,si:4.5,dir:[.52,.5,-.62],moon:false,exp:1.0,cool:.75,halo:.008,shR:19,shMap:4096,
     env:[[0,'#5a7cae'],[.42,'#b8c6d6'],[.5,'#e6dcc6'],[.53,'#9c8664'],[1,'#5a4a34']]},
 };
 LIGHTS.sea={fog:0x7f8b94,dens:.011,top:0x4d5d6e,mid:0x7c8a98,hor:0xa9b1b6,glow:0xd8dde0,glowDir:[.3,.35,-.8],stars:0,hs:0x9aa8b8,hg:0x3a3d3a,hi:1.05,sun:0xe2e8ec,si:1.7,dir:[.35,.75,-.5],moon:false,exp:1.0,cool:.95,halo:.015,shR:14,shMap:2048,
   env:[[0,'#4d5d6e'],[.42,'#8a98a6'],[.5,'#b6bcc0'],[.53,'#33454c'],[1,'#1a262c']]};
-LIGHTS.tavern={crv:.42,sat:.74,fog:0x15120f,dens:.01,top:0x15120f,mid:0x15120f,hor:0x15120f,glow:0x000000,glowDir:[0,1,0],stars:0,hs:0xa89a86,hg:0x3a3128,hi:1.25,sun:0x9fb4d8,si:.45,dir:[.25,.8,-.55],moon:false,exp:2.05,cool:.5,halo:.088,shR:12,shMap:2048,
+LIGHTS.tavern={crv:.48,sat:.8,fog:0x15120f,dens:.01,top:0x15120f,mid:0x15120f,hor:0x15120f,glow:0x000000,glowDir:[0,1,0],stars:0,hs:0xa89a86,hg:0x3a3128,hi:1.25,sun:0x9fb4d8,si:.45,dir:[.25,.8,-.55],moon:false,exp:2.05,cool:.5,halo:.088,shR:12,shMap:2048,
   env:[[0,'#100e0c'],[.45,'#33291f'],[.5,'#5a4430'],[.55,'#221b14'],[1,'#0c0a08']]};
 // inside the mill at midday: the roof keeps the sun off except where it comes in at the south windows; a soft warm fill
-LIGHTS.mill={crv:.55,sat:.78,fog:0x2c261e,dens:.008,top:0x6499de,mid:0xe5f2ff,hor:0xfffcde,glow:0xfff0cc,glowDir:[.3,.55,-.75],stars:0,hs:0xb0a48e,hg:0x5a4a36,hi:1.15,sun:0xffdcae,si:5,dir:[.3,.5,-.8],moon:false,exp:1.3,cool:.7,halo:.25,shR:16,shMap:4096,
+LIGHTS.mill={crv:.65,sat:.85,fog:0x2c261e,dens:.008,top:0x6499de,mid:0xe5f2ff,hor:0xfffcde,glow:0xfff0cc,glowDir:[.3,.55,-.75],stars:0,hs:0xb0a48e,hg:0x5a4a36,hi:1.15,sun:0xffdcae,si:5,dir:[.3,.5,-.8],moon:false,exp:1.3,cool:.7,halo:.25,shR:16,shMap:4096,
   env:[[0,'#3a3a3c'],[.42,'#6a6058'],[.5,'#8a7a64'],[.55,'#4a3c2c'],[1,'#241c14']]};
 // (Build 207) under the church: no sun at all. What you see is what a flame reaches
 LIGHTS.crypt={crv:.6,sat:.85,fog:0x1a120b,dens:.042,top:0x050404,mid:0x050404,hor:0x050404,glow:0x000000,glowDir:[0,1,0],stars:0,hs:0x566482,hg:0x15171c,hi:.055,sun:0x000000,si:0,dir:[.2,.9,.2],moon:false,exp:1.3,cool:.62,halo:.06,shR:10,shMap:1024,
@@ -7182,8 +7201,8 @@ const AIR={uReturn:{value:null},uPlace:{value:0},uHistory:{value:null},
 const WEATHER={
  // haze, damp, shaft strength, haze colour, light colour
  arena:[.0037,.36,.0018,0x8c979d,0xffd69f],colosseum:[.00137,.08,.00075,0xc2bbb1,0xffe3b3],
- road:[.0038,.54,.0025,0x96abb5,0xffdeb6],county:[.0028,.32,.0019,0xb9c9cc,0xffe4b7],
- raid:[.0033,.47,.0024,0x9faeb4,0xffd2a3],breach:[.0043,.37,.0028,0xb0a69a,0xffbc7e],
+ road:[.0026,.54,.0025,0x94a690,0xffdeb6],county:[.0028,.32,.0019,0xb9c9cc,0xffe4b7],
+ raid:[.0033,.47,.0024,0x9faeb4,0xffd2a3],breach:[.003,.37,.0028,0xa9b0b4,0xffdcb4],
  village:[.0064,.52,.00076,0x586684,0x8dafff],
  ship:[.0044,.76,.0014,0x92a9b4,0xd2e4ec],pit:[.005,.65,.0026,0xa2aea7,0xffdcac],
  mill:[.0038,.51,0,0x3e536b,0xffe6bc],crypt:[.0068,.81,0,0x30394b,0x97b2e0],
@@ -7697,11 +7716,21 @@ function estateShader(m){
     float open384=dot(room384.ba-.5,n384.xz);
     float shelter384=clamp(room384.r-.68*open384,0.,1.)*low384;
     float day384=(uPlace==5.||uPlace==-1.)?.08:(uPlace==3.||uPlace==4.)?.29:1.;
-    vec3 ground384=vec3(.39,.267,.154)*day384*(.38+.62*low384)*(1.-n384.y)*max(.0,.57+.88*open384-room384.r*.53);
+    vec3 ground384=vec3(.34,.285,.215)*day384*(.38+.62*low384)*(1.-n384.y)*max(.0,.57+.88*open384-room384.r*.53);
     vec3 ember384=vec3(.91,.325,.075)*room384.g*low384;
     reflectedLight.indirectDiffuse=reflectedLight.indirectDiffuse*(1.-.68*shelter384)+diffuseColor.rgb*(ground384+ember384);
     reflectedLight.indirectSpecular*=1.-.42*shelter384;`)
    .replace('#include <opaque_fragment>',ESTATE_LIGHT+'\n#include <opaque_fragment>')
+  if(m===MATS.meadow){   /* (Build 332) the ground between the grass blades is moss, turf and brown leaf litter. In shade it was a flat grey sheet, and past the grass tile it stayed one */
+   sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',`{
+     pooled*=.1;glaze*=.1;   /* turf doesn't lie under a sheet of water: its sheen of sky is what greyed it */
+     float gl=dot(diffuseColor.rgb,vec3(.3,.59,.11));
+     float lit=smoothstep(.44,.6,.55*grain.x+.25*broad+.2*fleck.x);
+     vec3 turf=gl*vec3(.92,1.34,.42),leaf=gl*vec3(1.55,1.08,.56)*(.72+.6*fleck.y);
+     diffuseColor.rgb=mix(diffuseColor.rgb,mix(turf,leaf,lit*(uPlace==-6.?.95:.4)),.82);
+   }
+#include <normal_fragment_maps>`)
+  }
   if(m===MATS.cobble){
    sh.fragmentShader=sh.fragmentShader.replace('float settled=',`
     // Traffic crosses the market in line with its four approach roads.
@@ -7778,7 +7807,7 @@ function estateShader(m){
     float settled=`)
   }
  };
- m.customProgramCacheKey=()=>key+'|estate383'+kind+(plaster?'plaster':'')+(m===MATS.cobble?'cobble':m===MATS.roadDirt?'cart':m===MATS.floorPlank?'wear':'');m.needsUpdate=true
+ m.customProgramCacheKey=()=>key+'|estate383'+kind+(plaster?'plaster':'')+(m===MATS.cobble?'cobble':m===MATS.meadow?'turf':m===MATS.roadDirt?'cart':m===MATS.floorPlank?'wear':'');m.needsUpdate=true
 }
 function estateLight(){
  const [density,damp,shafts,tint,beam]=WEATHER[curMap];
@@ -7804,7 +7833,8 @@ function estateLight(){
  if(curMap==='tavern'){hemi.color.setHex(0x8bc3ff);hemi.groundColor.setHex(0x684039);hemi.intensity=1.05;renderer.toneMappingExposure=1.94;moon.intensity=.09}
  if(curMap==='village'){scene.fog.density=.012;hemi.intensity=.94}
  if(curMap==='ship'){scene.fog.density=.0094;moon.intensity=2.89;hemi.color.setHex(0xb9dbed);renderer.toneMappingExposure*=.92}
- if(curMap==='breach'){scene.fog.color.setHex(0xa9b0b2);scene.fog.density=.0065;moon.color.setHex(0xffe3c2);hemi.intensity=.7}   /* (Build 332) grey stone under a clear morning: wall, ground and air were all one mustard brown */
+ if(curMap==='breach'){scene.fog.color.setHex(0xa9b0b2);scene.fog.density=.0065;moon.color.setHex(0xffe3c2);hemi.intensity=.7}
+ MATS.ashlar.color.setHex(curMap==='breach'?0x99a2ab:0xd3cdc2);   /* (Build 332) grey stone under a clear morning: wall, ground and air were all one mustard brown */
  if(curMap==='colosseum'){hemi.groundColor.setHex(0xc08e58);moon.color.setHex(0xffefd9)}
  if(curMap==='road'){hemi.groundColor.setHex(0x6f7a48);hemi.color.setHex(0xc4dcc0);hemi.intensity=.78;scene.fog.color.setHex(0x9fb0a0);scene.fog.density=.0068}   /* (Build 332) green under the trees: the ground past the first few metres went grey */
  if(curMap==='raid'){moon.color.setHex(0xffd294);hemi.color.setHex(0xabc4de)}
@@ -9295,7 +9325,12 @@ function ikSwivel(up,D,P){if(performance.now()-(IKF.at||0)>250)return;const u=up
    third, each with the time gathered since (animate integrates over whatever dt it's given). Far ones also drop the full-body physics
    (f.ar) and stop casting shadows. You, friends and anyone down are always animated every frame. LOD_OFF turns it off (?nolod). */
 const LOD_OFF=/[?&]nolod/.test(location.search);
-function lodAnimate(dt){const c=camera.position;
+/* (Build 332) before anything is posed or drawn: a fighter whose place went bad in the last step goes back where he stood. It mended itself a
+   step later, but one drawn frame of it could blank the picture */
+let _mendN=0;
+function mendAll(){for(const f of fighters){const p=f.pos,v=f.vel;
+  if(p.x-p.x!==0||p.y-p.y!==0||p.z-p.z!==0||v.x-v.x!==0||v.y-v.y!==0||v.z-v.z!==0){if(_mendN++<4)console.warn('mended',f.name,'rag',!!f.ragdoll,'pin',!!f.pin,'wrest',!!f.wrestler,'by',f._bodyContact,p.x,v.x);if(f._okPos)p.copy(f._okPos);else p.set(0,0,0);v.set(0,0,0);f.vy=0;}}}
+function lodAnimate(dt){mendAll();const c=camera.position;
   for(const f of fighters){let k=1;if(!LOD_OFF&&!f.isPlayer&&!f.remote&&!f.ragdoll&&!(NET.mode==='client'&&f.me)){const d2=(f.pos.x-c.x)**2+(f.pos.z-c.z)**2;k=d2<196?1:d2<900?2:3;}
     if(k!==f._lodK){f._lodK=k;lodShadow(f,k<3);}
     f._lodAcc=(f._lodAcc||0)+dt;if(k===1||(IKF.n+f.id)%k===0){const t=Math.min(f._lodAcc,.15);f._lodAcc=0;f.animate(t);}}}
@@ -14322,6 +14357,7 @@ function addWound(B,ci,P,axis,dmg,kind){
     if(window.__oldRay){for(const m of RS)m.boundingSphere=null;_wr.set(_wb,_wx);_wr.far=c.r+.35;hit=_wr.intersectObjects(RS,false)[0]||null;}
     else{const bs=capBones(B,c);let bd=Infinity;_wnr.copy(_wq).addScaledVector(_wn,c.r*.7);for(const m of RS)if(skinRay(m,_wb,_wx,c.r+.35,bs,_wt,_wnr,Math.max(.13,c.r*.8),B.bones[c.ba])){const d=_wt.distanceToSquared(_wb);if(d<bd){bd=d;hit={point:_wt.clone()};}}}}   /* (Build 188) far from the camera the capsule's surface will do: casting into a skinned body was 7% of a big fight */const S=hit?hit.point.clone():_wq.clone().addScaledVector(_wn,c.r*.8);
   const unit=RS[0]&&B.bones[c.ba]?bindNear(RS[0],B.bones[c.ba],S,1):0;
+  if(!Number.isFinite(S.x+S.y+S.z+axis.x+axis.y+axis.z+dmg+c.r+_wn.x+unit)){console.warn('wound skipped',B.name,c.ba,[S.x,axis.x,dmg,c.r,_wn.x,unit,c.a.x,c.b.x].join(),!!B.ragdoll);return;}   /* (Build 332) */
   const site=tissueHit(B,c,S,_wn,axis,dmg,kind,unit?_bpV:null,_bpM,unit);
   // a fresh cut or stab landing on an old one opens it wider instead of leaving a second mark beside it
   let grown=0;if(kind!=='bruise')for(let i=0;i<B.wounds.length;i++){const w=B.wounds[i],u=w.userData;if(u.kind!==kind||!w.parent||w.parent!==B.bones[c.ba])continue;w.localToWorld(_wx.copy(u.c));
@@ -19573,7 +19609,7 @@ function sim(h){
         f.duel=new DuelMotor(f);f.poseHistory=null;
       }
       /* (Build 332) the motor of a man nobody is near or watching closely runs at half rate; his weapon, hits and movement don't */
-      if(f._lodQ){f._lodP=!f._lodP;if(f._lodP)f.duel.step(h*2);}else f.duel.step(h);
+      if(f._lodQ&&f.duel.gaitFront){f._lodP=!f._lodP;if(f._lodP)f.duel.step(h*2);}else f.duel.step(h);
     }
     if((_lodTk^=1)===1)for(const f of fighters)if(f.duel)pressure(f,fighters,h*2);
     if(player?.duel&&!player.duel.freeLook){
@@ -20581,7 +20617,7 @@ function frame(now){
     const age=simTime-sp.born,fade=1-age/sp.dur,hr=1.5+age*.12,beat=Math.pow(Math.max(0,Math.sin(age*hr*6.283)),3);sp.obj.getWorldQuaternion(_qq);_t2.copy(Z_AXIS).applyQuaternion(_qq);
     const spd=(.6+beat*3.2*sp.art)*fade;if(beat>.25||Math.random()<.35){_t3.copy(_t2).multiplyScalar(spd);_t3.y+=.4*fade;spawnBlood(_t1,_t3,beat>.6?2:1,beat>.25?.5:1.4,.7+beat*.4);}}
   DEC_T.value=performance.now()/1000;updateBlood(dt);updateSparks(dt);
-  for(const fl of flames){const t=now*.001+fl.ph;const fk=.85+Math.sin(t*13)*.07+Math.sin(t*7.3)*.06+Math.random()*.05;fl.f.scale.set(.32*fl.base*fk,.62*fl.base*(.9+fk*.15),1);if(fl.L)fl.L.intensity=9*fl.base*fk*fl.lg;
+  FLAME_T.value=now*.001%4000;for(const fl of flames){const t=now*.001+fl.ph;const fk=.88+Math.sin(t*13)*.05+Math.sin(t*7.3)*.06+Math.sin(t*21.7)*.03;fl.f.scale.set(.43*fl.base*fk,.66*fl.base*(.9+fk*.15),1);if(fl.L)fl.L.intensity=9*fl.base*fk*fl.lg;
     if(Math.random()<.04*fl.base){const i=embers.i;embers.i=(i+1)%embers.n;embers.pos[i*3]=fl.x+(Math.random()-.5)*.2;embers.pos[i*3+1]=fl.y+.3;embers.pos[i*3+2]=fl.z+(Math.random()-.5)*.2;embers.vel[i*3]=(Math.random()-.5)*.5;embers.vel[i*3+1]=.8+Math.random();embers.vel[i*3+2]=(Math.random()-.5)*.5;embers.life[i]=1.5+Math.random()*2;}}
   updatePool(embers,dt,.2,.3);lampStep(dt);if(CRYPT){cryptVisual(dt);cryptEcho(CRYPT)}lightPool();
   for(const f of fighters)updateBurnFx(f,now,dt);detailTick(dt);
@@ -22116,7 +22152,7 @@ function raidScore(){const sc=[0,0],p=V();for(const s of raidChests()){if(s.home
 function raidEntrants(H){const R=RUN;R.en=[[],[]];const NT=window.__raidTeam||RUN.team||RAID_TEAM;
   const cnt=[0,0];for(const en of H)if(en.pref)cnt[en.pref-1]++;const sideOf=en=>{if(en.pref)return en.pref-1;const s=cnt[0]<=cnt[1]?0:1;cnt[s]++;return s;};
   H.forEach((en,i)=>{const s=sideOf(en);en.side=s?'B':'A';en.pal=TEAM_PAL[s?0:1];en.raidS=s;en.look={...(en.look||DEF_LOOK),sc:0};R.en[s].push(en);});
-  for(let s=0;s<2;s++)while(R.en[s].length<NT){const en=botEntrant(R.names[R.ni++%R.names.length],rand(.45,.72));en.side=s?'B':'A';en.pal=TEAM_PAL[s?0:1];en.raidS=s;en.ally=true;en.look={...randomLook(),sc:0,o:[1,3,4][(Math.random()*3)|0]};
+  for(let s=0;s<2;s++)while(R.en[s].length<NT){const en=botEntrant(R.names[R.ni++%R.names.length],rand(.45,.72));en.side=s?'B':'A';en.pal=TEAM_PAL[s?0:1];en.raidS=s;en.ally=true;en.look={...randomLook(),sc:0,ft:1+(Math.random()*2|0),o:[1,3,4][(Math.random()*3)|0]};
     en.kit=RAID_KIT[R.en[s].length%RAID_KIT.length];en.role=['guard','raid','raid','hunt','raid','guard'][R.en[s].length%6];R.en[s].push(en);}}
 function raidSpawn(en,k){const T_=RAID.team[en.raidS];let cell=T_.rooms[k%2];if(T_.rooms.length>1){const foes=c=>fighters.filter(o=>o.alive&&o.entrant&&o.entrant.raidS!=null&&o.entrant.raidS!==en.raidS&&Math.hypot(o.pos.x-(c.x0+c.x1)/2,o.pos.z-c.door.z)<12).length;const a=foes(T_.rooms[0]),b=foes(T_.rooms[1]);if(a!==b)cell=a<b?T_.rooms[0]:T_.rooms[1];}const p=cell.spawn[k%cell.spawn.length];const kit=en.human?[ownWeapon(en,'longsword'),RUN.campaign?titheArmour():['kettle','brigandine']]:en.kit;
   const f=spawnEntrant(en,p[0]+rand(-.4,.4),p[1]+rand(-.4,.4),kit,en.human?null:en.skill);f.yaw=cell.door?Math.atan2((cell.door.x0+cell.door.x1)/2-f.pos.x,cell.door.z-f.pos.z):en.raidS?Math.PI:0;f.ai.retarget=0;return f;}   /* (Build 199) he comes back facing the way out of the yard, its gate: facing the enemy meant a metre from his own back wall */
@@ -22879,6 +22915,6 @@ window.__clientData=clientData;window.__net={netSnap,clientFrame};window.__grabT
 window.__fdetail=(f,dt)=>fighterDetail(f,dt);window.__addWound=(B,ci,P,ax,d,k)=>addWound(B,ci,P,ax,d,k);Object.defineProperty(window,'__camMode',{get:()=>camMode,configurable:true});Object.defineProperty(window,'__grid',{get:()=>grid,configurable:true});window.__camClear=(a,b)=>{camPull=1;camClear(a,b,1/60);return camPull;};window.__frameFn=t=>{window.__inManual=true;try{frame(t);}finally{window.__inManual=false;}};
 window.__yardArm=(f,i)=>yardArm(f,i);window.__yardCycle=()=>yardCycle();window.__YARD=YARD;window.__YARD_W=YARD_W;Object.defineProperty(window,'__RUN',{get:()=>RUN,configurable:true});
 window.__relook=(f,look)=>{const pal=f.pal;f.model.parent.remove(f.model);f.model=SkeletonUtils.clone(GLTF.scene);f.model.scale.multiplyScalar(FSCALE);f.root.add(f.model);f.mats=[];f.look=look;dressModel(f.model,look,pal,f.mats);f.bones=indexBones(f.model);f.skins=[];f.model.traverse(o=>{if(o.isSkinnedMesh)f.skins.push(o);});f.mixer=new THREE.AnimationMixer(f.model);const clip=n=>GLTF.animations.find(a=>a.name===n);f.acts={idle:f.mixer.clipAction(clip('idle')),walk:f.mixer.clipAction(clip('walk')),run:f.mixer.clipAction(clip('run'))};for(const k in f.acts){const a=f.acts[k];a.play();a.setEffectiveWeight(k==='idle'?1:0);}};
-window.__game={cutThrough,faceFrame,bodyMarks,ARMOR,armourGap,contactSurface,spawnSparks,sClang,wepWood,updateSparks,sparks,get auG(){const r={};for(const [k,g] of [['fire',fireGain],['crowd',crowdGain],['torch',torchGain],['cricket',cricketGain],['swoosh',swooshGain]])if(g)r[k]=+g.gain.value.toFixed(4);for(const k in AMBX){const b=AMBX[k];if(b&&b.g&&b.g.gain)r[k]=+b.g.gain.value.toFixed(4);}return r;},clothGeo,CL_GEO,clothStep,get torchLights(){return torchLights;},takeUp,bloodWeapon,get world(){return world;},get moonDir(){return moonDir;},makePool,addDecal,WH,wheelOpen,wheelClose,wheelSel,aimMove:(a,b)=>aimMove(a,b),cryptBuild:(d,sd)=>{CRYPT_DEPTH=d;CRYPT_SEED=sd;loadMap('crypt');return CRYPT;},heldLid:f=>heldLid(f),get AMBX(){return AMBX},get RAIN(){return RAIN},dentArmor:(...a)=>dentArmor(...a),get DYN(){return DYN},get RP(){return RP},hsHit:(...a)=>hsHit(...a),get PF_P(){return PF_P},get HS_P(){return HS_P},ladderClimb:(f,d)=>ladderClimb(f,d),collide:(...a)=>collide(...a),addBox:(...a)=>addBox(...a),testLoot:(id,x,z)=>{const def=WEAPONS[id],s=new Sword(def);s.reset(V(x,.05,z),V(1,0,0));s.edge.set(0,0,1);s.free=true;s.age=0;freeSwords.push(s);const it={kind:"weapon",def,sword:s,halo:null};loot.push(it);return it;},cryptKickDoor:(...a)=>cryptKickDoor(...a),cryptCeil:(...a)=>cryptCeil(...a),findLedge,skelDress,zombieDress,speak,skeletonParts,skullGeo,shroudGeo,shroudMat,get CRYPT(){return CRYPT},cryptTrapOpen,cryptGround,bark,get camMode(){return camMode},LAMPS,lampAdd,lampTake,lampStep,cryptUse,cryptDescend,cryptLeave,cryptOpen,cryptPlan,get LAMP_SH(){return LAMP_SH},get CAREER(){return CAREER},set CAREER(v){CAREER=v},careerUI,careerSave,careerRank,CAREER_RANKS,CAREER_SHOP,NAV,navPath,navClear,navBlocked,navBuild,get mxBad(){return MX_BAD},skinRay,capBones,get warmMs(){return warmShaders.ms},get latheFixed(){return lathe.fixed||0},HANDLING,roadDir,roadX,roadUse,get ROAD(){return ROAD},__road:()=>ROAD&&ROAD.cart,get world(){return world},MATS,raidChests,raidUse,raidCarts,cartPt,ladderUse,LADDERS,ladPt,wallAhead,get RAID(){return RAID},raidScore,setStum(a,b){STUM_MAX=a;STUM_RELIEF=b},setWind(k){WIND_K=k},setRL(a,b){RL1=a;RL2=b},setSW2(a,b){SW2_OUT=a;SW2_UP=b},setThr(a,b,c,d){THR_LEAN=a;THR_EXT=b;if(c!=null)LUNGE_V=c;if(d!=null)THR_K=d},THREE,aimMove,hsBindRel,HS_SEG,get HSW(){return HSW},HS_P,hsFreeAll,setHS(v){HSBODY=v;if(!v)hsFreeAll();},embed,lodge,letGo,garbLegStep,get MILL(){return MILL},groundY,millGround,millSluice,flourBlast,swayStep,dynBreak,SHARDS,sting,get SHIP(){return SHIP},vilProps:{trough,hay,streetTorch,fence,cart,stall},Sword,DYN,dynLoad,dynStep,get PRW(){return PRW},PROX,mdl,placeModel,propBreak,bridgeCollapse,initAudio,musicTick,MUS,THEMES,decals,bloodMesh,updateBlood,spawnBlood,shipWave,get SEA(){return seaMat},TOWER,towerIgnite,towerCollapse,RUBBLE,houseCollapse,get SHIP(){return SHIP},shipIn,TAV,get HOUSES(){return HOUSES},get SCAF(){return SCAF},FLOORS,houseIgnite,houseCollapse,get mapDirty(){return mapDirty},get master(){return master},get AC2(){return AC},AMB,get AC(){return AC},clientEvents,resolveHit,clash,armourGap,PROPS,get PIT(){return PIT},grateKick,MUS,KICK,get MODEHUD(){return MODEHUD},get END(){return END},get RUN(){return RUN},NET,PT,EV,get PW(){return PW},get physOn(){return !!PW},camera,input,loadMap,spawnMatch,V,fighters,debris,loot,scene,renderer,composer,torchLights,sim,logic,WEAPONS,ARMOR,pickUp,spawnWeaponLoot,spawnArmorLoot,get player(){return player},startGame,zone,get state(){return state}};
+window.__game={MATS,cutThrough,faceFrame,bodyMarks,ARMOR,armourGap,contactSurface,spawnSparks,sClang,wepWood,updateSparks,sparks,get auG(){const r={};for(const [k,g] of [['fire',fireGain],['crowd',crowdGain],['torch',torchGain],['cricket',cricketGain],['swoosh',swooshGain]])if(g)r[k]=+g.gain.value.toFixed(4);for(const k in AMBX){const b=AMBX[k];if(b&&b.g&&b.g.gain)r[k]=+b.g.gain.value.toFixed(4);}return r;},clothGeo,CL_GEO,clothStep,get torchLights(){return torchLights;},takeUp,bloodWeapon,get world(){return world;},get moonDir(){return moonDir;},makePool,addDecal,WH,wheelOpen,wheelClose,wheelSel,aimMove:(a,b)=>aimMove(a,b),cryptBuild:(d,sd)=>{CRYPT_DEPTH=d;CRYPT_SEED=sd;loadMap('crypt');return CRYPT;},heldLid:f=>heldLid(f),get AMBX(){return AMBX},get RAIN(){return RAIN},dentArmor:(...a)=>dentArmor(...a),get DYN(){return DYN},get RP(){return RP},hsHit:(...a)=>hsHit(...a),get PF_P(){return PF_P},get HS_P(){return HS_P},ladderClimb:(f,d)=>ladderClimb(f,d),collide:(...a)=>collide(...a),addBox:(...a)=>addBox(...a),testLoot:(id,x,z)=>{const def=WEAPONS[id],s=new Sword(def);s.reset(V(x,.05,z),V(1,0,0));s.edge.set(0,0,1);s.free=true;s.age=0;freeSwords.push(s);const it={kind:"weapon",def,sword:s,halo:null};loot.push(it);return it;},cryptKickDoor:(...a)=>cryptKickDoor(...a),cryptCeil:(...a)=>cryptCeil(...a),findLedge,skelDress,zombieDress,speak,skeletonParts,skullGeo,shroudGeo,shroudMat,get CRYPT(){return CRYPT},cryptTrapOpen,cryptGround,bark,get camMode(){return camMode},LAMPS,lampAdd,lampTake,lampStep,cryptUse,cryptDescend,cryptLeave,cryptOpen,cryptPlan,get LAMP_SH(){return LAMP_SH},get CAREER(){return CAREER},set CAREER(v){CAREER=v},careerUI,careerSave,careerRank,CAREER_RANKS,CAREER_SHOP,NAV,navPath,navClear,navBlocked,navBuild,get mxBad(){return MX_BAD},skinRay,capBones,get warmMs(){return warmShaders.ms},get latheFixed(){return lathe.fixed||0},HANDLING,roadDir,roadX,roadUse,get ROAD(){return ROAD},__road:()=>ROAD&&ROAD.cart,get world(){return world},MATS,raidChests,raidUse,raidCarts,cartPt,ladderUse,LADDERS,ladPt,wallAhead,get RAID(){return RAID},raidScore,setStum(a,b){STUM_MAX=a;STUM_RELIEF=b},setWind(k){WIND_K=k},setRL(a,b){RL1=a;RL2=b},setSW2(a,b){SW2_OUT=a;SW2_UP=b},setThr(a,b,c,d){THR_LEAN=a;THR_EXT=b;if(c!=null)LUNGE_V=c;if(d!=null)THR_K=d},THREE,aimMove,hsBindRel,HS_SEG,get HSW(){return HSW},HS_P,hsFreeAll,setHS(v){HSBODY=v;if(!v)hsFreeAll();},embed,lodge,letGo,garbLegStep,get MILL(){return MILL},groundY,millGround,millSluice,flourBlast,swayStep,dynBreak,SHARDS,sting,get SHIP(){return SHIP},vilProps:{trough,hay,streetTorch,fence,cart,stall},Sword,DYN,dynLoad,dynStep,get PRW(){return PRW},PROX,mdl,placeModel,propBreak,bridgeCollapse,initAudio,musicTick,MUS,THEMES,decals,bloodMesh,updateBlood,spawnBlood,shipWave,get SEA(){return seaMat},TOWER,towerIgnite,towerCollapse,RUBBLE,houseCollapse,get SHIP(){return SHIP},shipIn,TAV,get HOUSES(){return HOUSES},get SCAF(){return SCAF},FLOORS,houseIgnite,houseCollapse,get mapDirty(){return mapDirty},get master(){return master},get AC2(){return AC},AMB,get AC(){return AC},clientEvents,resolveHit,clash,armourGap,PROPS,get PIT(){return PIT},grateKick,MUS,KICK,get MODEHUD(){return MODEHUD},get END(){return END},get RUN(){return RUN},NET,PT,EV,get PW(){return PW},get physOn(){return !!PW},camera,input,loadMap,spawnMatch,V,fighters,debris,loot,scene,renderer,composer,torchLights,sim,logic,WEAPONS,ARMOR,pickUp,spawnWeaponLoot,spawnArmorLoot,get player(){return player},startGame,zone,get state(){return state}};
 Object.defineProperty(window.__game,'simTime',{get:()=>simTime});Object.defineProperty(window.__game,'hitStopT',{get:()=>hitStopT});
 </script>
