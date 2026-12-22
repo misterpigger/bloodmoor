@@ -354,7 +354,7 @@ body.touch #prompt{top:auto;bottom:24%}
     <div class="frow">Head <div class="seg" data-look="hd" role="radiogroup" aria-label="Head covering"><button data-v="0" role="radio">Bare</button><button data-v="1" role="radio">Coif</button><button data-v="2" role="radio">Hood</button></div></div>
     <div class="frow">Feet <div class="seg" data-look="ft" role="radiogroup" aria-label="Footwear"><button data-v="0" role="radio">Barefoot</button><button data-v="1" role="radio">Shoes</button><button data-v="2" role="radio">Boots</button></div></div>
     <div class="frow">Hair <div class="seg" data-look="h" role="radiogroup" aria-label="Hair"><button data-v="0" role="radio">Bald</button><button data-v="1" role="radio">Shorn</button><button data-v="2" role="radio">Cropped</button><button data-v="4" role="radio">Tousled</button><button data-v="5" role="radio">Bowl</button><button data-v="7" role="radio">Pageboy</button><button data-v="6" role="radio">Tonsure</button><button data-v="3" role="radio">Long</button></div></div>
-    <div class="frow">Beard <div class="seg" data-look="bd" role="radiogroup" aria-label="Beard"><button data-v="2" role="radio">Clean</button><button data-v="0" role="radio">Stubble</button><button data-v="1" role="radio">Beard</button><button data-v="3" role="radio">Full</button><button data-v="4" role="radio">Moustache</button></div></div>
+    <div class="frow">Beard <div class="seg" data-look="bd" role="radiogroup" aria-label="Beard"><button data-v="2" role="radio">Clean</button><button data-v="0" role="radio">Stubble</button><button data-v="1" role="radio">Beard</button><button data-v="3" role="radio">Full</button><button data-v="4" role="radio">Moustache</button><button data-v="5" role="radio">Goatee</button></div></div>
     <div class="frow">Marks <div class="seg" data-look="mk" role="radiogroup" aria-label="Face marks"><button data-v="0" role="radio">None</button><button data-v="1" role="radio">Scar</button><button data-v="2" role="radio">War paint</button></div></div>
     <div class="frow">Hue <div class="sw" data-look="hc" role="radiogroup" aria-label="Hair colour"></div></div>
     <div class="frow">Skin <div class="sw" data-look="sk" role="radiogroup" aria-label="Skin tone"></div></div>
@@ -456,6 +456,37 @@ const rand=(a,b)=>a+Math.random()*(b-a);
 const pick=a=>a[(Math.random()*a.length)|0];
 const FB_PELV=['Hips','LeftUpLeg','RightUpLeg'];
 let MSAA_N=0;function MSAA_ON(){return MSAA_N>0;}
+// (Build 331) cut-out textures (hair, beards, lashes, leaves, grass) keep soft edges. three.js r160 sets every opaque material's alpha to 1 just before it is
+// written, so alphaToCoverage did nothing and all of them were drawn with a hard, dotted cut (it was in the code since Build 130). a2c(mat,soft): the edge is
+// sharpened to one pixel and handed to the 4x multisampling; soft keeps the texture's own fade (hair strands). Cut-outs also stop thinning away with distance (mips).
+const A2C_L=[];
+function a2c(m,soft){m.defines=Object.assign(m.defines||{},{A2C:soft?2:1});if(MSAA_ON())m.alphaToCoverage=true;else{A2C_L.push(m);if(MSAA_N<0)delete m.defines.A2C;}return m;}
+function a2cReady(){for(const m of A2C_L){if(MSAA_ON())m.alphaToCoverage=true;else delete m.defines.A2C;m.needsUpdate=true;}A2C_L.length=0;if(!MSAA_ON())MSAA_N=-1;}
+for(const C of [THREE.MeshStandardMaterial,THREE.MeshPhysicalMaterial]){const c0=C.prototype.copy;C.prototype.copy=function(m){c0.call(this,m);if(m.defines&&m.defines.A2C)this.defines.A2C=m.defines.A2C;return this;};}   // (their copy() resets the defines)
+THREE.ShaderChunk.opaque_fragment=THREE.ShaderChunk.opaque_fragment.replace('#ifdef OPAQUE','#if defined(OPAQUE)&&!defined(A2C)');
+THREE.ShaderChunk.alphatest_fragment=`#ifdef USE_ALPHATEST
+#ifdef A2C
+{
+#ifdef USE_MAP
+#if A2C==2
+#define A2C_B .05
+#else
+#define A2C_B .22
+#endif
+ vec2 mTx=vec2(textureSize(map,0)),mDx=dFdx(vMapUv)*mTx,mDy=dFdy(vMapUv)*mTx;float mLd=max(0.,.5*log2(max(dot(mDx,mDx),dot(mDy,mDy))));diffuseColor.a*=1.+A2C_B*min(mLd,5.);
+#endif
+#if A2C==2
+ diffuseColor.a=smoothstep(alphaTest*.25,min(1.,alphaTest*2.2),diffuseColor.a);
+#else
+ diffuseColor.a=clamp((diffuseColor.a-alphaTest)/max(fwidth(diffuseColor.a),1e-4)+.5,0.,1.);
+#endif
+ if(diffuseColor.a<.04)discard;
+}
+#else
+ if(diffuseColor.a<alphaTest)discard;
+#endif
+#endif
+`;
 // (Build 210) graphics quality, the player's choice: auto (the old behaviour: start high, step down when frames are slow), low, medium, high
 let GFX='auto';try{GFX=localStorage.getItem('bloodmoor-gfx')||'auto';if(!['auto','low','medium','high'].includes(GFX))GFX='auto';}catch(e){}
 const GFX_PR={low:1,medium:1.25,high:1.5},GFX_SH={low:1024,medium:2048,high:4096},GFX_GRASS={low:12000,medium:24000,high:40000};
@@ -596,7 +627,7 @@ function heraldryCanvas(seed,W=256,H=512,fringe=true){const c=mkCanvas(W,H),g=c.
   if(fringe){g.fillStyle='rgba(0,0,0,.35)';g.fillRect(0,fh-4,W,4);g.clearRect(0,fh,W,H-fh);for(let x=0;x<W;x+=6){g.fillStyle=TINCT.metal[0];g.fillRect(x,fh,3,H-fh-(r()*10|0));}}
   const id=g.getImageData(0,0,W,H),d=id.data;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;const fold=.86+.14*Math.sin(x/W*Math.PI*5+Math.sin(y*.02)),weave=.93+.07*((x+y)%2)+(Math.random()-.5)*.06;for(let k=0;k<3;k++)d[i+k]=Math.max(0,Math.min(255,d[i+k]*fold*weave));}
   g.putImageData(id,0,0);return c;}
-function heraldryMat(seed){const t=tex(heraldryCanvas(seed));return std({map:t,roughness:.95,side:THREE.DoubleSide,alphaTest:.5,transparent:false});}
+function heraldryMat(seed){const t=tex(heraldryCanvas(seed));return a2c(std({map:t,roughness:.95,side:THREE.DoubleSide,alphaTest:.5,transparent:false}));}
 // a heater shield with painted arms, hung on a wall (Build 124): the shape extruded with a wooden rim, the arms on its face
 function shieldGeo(){const sh=new THREE.Shape();sh.moveTo(-.25,0);sh.lineTo(.25,0);sh.lineTo(.25,-.24);sh.quadraticCurveTo(.24,-.5,0,-.64);sh.quadraticCurveTo(-.24,-.5,-.25,-.24);sh.lineTo(-.25,0);
   const g=new THREE.ExtrudeGeometry(sh,{depth:.025,bevelEnabled:true,bevelThickness:.008,bevelSize:.012,bevelSegments:2,curveSegments:10});const P=g.attributes.position,U=g.attributes.uv;for(let i=0;i<P.count;i++)U.setXY(i,(P.getX(i)+.26)/.52,(P.getY(i)+.65)/.66);return g;}
@@ -1184,7 +1215,7 @@ function forestRing(rx,rz,cz=0,h=13,c1=0x4a5340,c2=0x6d7766){
     const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=THREE.RepeatWrapping;t.anisotropy=MAXANI;return t;};
   const band=(k,hh,col,seed,rep)=>{const N=96,pos=[],uv=[],idx=[];for(let i=0;i<=N;i++){const a=i/N*6.283185;pos.push(Math.cos(a)*rx*k,-1,cz+Math.sin(a)*rz*k,Math.cos(a)*rx*k,hh,cz+Math.sin(a)*rz*k);uv.push(i/N*rep,0,i/N*rep,1);if(i<N)idx.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2);}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);
-    world.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:mk(seed),color:col,alphaTest:.5,fog:false,side:THREE.DoubleSide})));};
+    world.add(new THREE.Mesh(g,a2c(new THREE.MeshBasicMaterial({map:mk(seed),color:col,alphaTest:.5,fog:false,side:THREE.DoubleSide}))));};
   band(1.32,h*1.5,c2,91,7);band(1,h,c1,37,9);}
 {const c=mkCanvas(512,512),g=c.getContext('2d');let sd=11;const r=()=>{sd=(sd*16807)%2147483647;return (sd-1)/2147483646;};
   // a spray of leaves: thick toward the middle, ragged at the edge, each a pointed oval with a lighter midrib; darker ones drawn first
@@ -1192,7 +1223,7 @@ function forestRing(rx,rz,cz=0,h=13,c1=0x4a5340,c2=0x6d7766){
     g.save();g.translate(x,y);g.rotate(a);g.fillStyle=`hsl(${76+r()*26},${26+r()*18}%,${l}%)`;g.beginPath();g.moveTo(-L/2,0);g.quadraticCurveTo(0,-L*.3,L/2,0);g.quadraticCurveTo(0,L*.3,-L/2,0);g.fill();
     g.strokeStyle=`hsla(${80+r()*20},40%,${l+12}%,.5)`;g.lineWidth=.8;g.beginPath();g.moveTo(-L/2,0);g.lineTo(L/2,0);g.stroke();g.restore();}
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=MAXANI;
-  MATS.leafCard=std({map:t,alphaTest:.42,side:THREE.DoubleSide,roughness:.9,color:0x8d9670});MATS.leafCard2=std({map:t,alphaTest:.42,side:THREE.DoubleSide,roughness:.9,color:0x737f58});
+  MATS.leafCard=a2c(std({map:t,alphaTest:.42,side:THREE.DoubleSide,roughness:.9,color:0x8d9670}));MATS.leafCard2=a2c(std({map:t,alphaTest:.42,side:THREE.DoubleSide,roughness:.9,color:0x737f58}));
   /* Build 230: leaves stir in the wind (a few centimetres, by world position, so each bough moves on its own) */
   for(const m of [MATS.leafCard,MATS.leafCard2]){m.onBeforeCompile=sh=>{sh.uniforms.uLT=grassTime;sh.vertexShader='uniform float uLT;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
     { vec3 wp0=(modelMatrix*vec4(position,1.)).xyz;float ph=wp0.x*.37+wp0.z*.29,g=.6+.4*sin(uLT*.31+wp0.x*.05);transformed.x+=(sin(uLT*1.7+ph)+.5*sin(uLT*3.1+ph*2.3+wp0.y))*.03*g;transformed.z+=cos(uLT*1.3+ph*1.4)*.024*g;transformed.y+=sin(uLT*2.3+ph*1.9)*.012*g; }`);};m.customProgramCacheKey=()=>'leafsway';}}
@@ -1229,7 +1260,7 @@ function clutter(n,ok,near,seed=5){let sd=seed;const r=()=>{sd=(sd*16807)%214748
   if(!CLUT.rock){/* (Build 238) rounded pebbles lying half in the ground, the gravel's own colour: the flat-faced pale lumps read as crumpled paper */const g=mergeVertices(new THREE.IcosahedronGeometry(1,1).deleteAttribute('uv').deleteAttribute('normal')),p=g.attributes.position;for(let i=0;i<p.count;i++){const k=.82+((Math.sin(p.getX(i)*5.1+p.getY(i)*3.7+p.getZ(i)*4.3)+1)*.12);p.setXYZ(i,p.getX(i)*k,p.getY(i)*k*.5,p.getZ(i)*k*.8);}g.computeVertexNormals();{const u=new Float32Array(p.count*2);for(let i=0;i<p.count;i++){u[i*2]=p.getX(i)*.5+.5;u[i*2+1]=p.getZ(i)*.5+.5;}g.setAttribute('uv',new THREE.BufferAttribute(u,2));}CLUT.rock=g;
     CLUT.rockM=std({map:TX.lime,color:0x8d8473,roughness:1});
     const c=mkCanvas(128,128),x=c.getContext('2d');for(let i=0;i<70;i++){const bx=64+(r()-.5)*90,h=50+r()*70,lean=(r()-.5)*40;x.strokeStyle=`hsl(${55+r()*30},${30+r()*25}%,${26+r()*22}%)`;x.lineWidth=2+r()*2;x.beginPath();x.moveTo(bx,128);x.quadraticCurveTo(bx+lean*.3,128-h*.5,bx+lean,128-h);x.stroke();}
-    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;CLUT.tuftM=std({map:t,alphaTest:.45,side:THREE.DoubleSide,roughness:1,color:0x6d6a4a,envMapIntensity:.6});
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;CLUT.tuftM=a2c(std({map:t,alphaTest:.45,side:THREE.DoubleSide,roughness:1,color:0x6d6a4a,envMapIntensity:.6}));
     const a=new THREE.PlaneGeometry(1,1).translate(0,.5,0),b=a.clone().rotateY(Math.PI/2),c2=a.clone().rotateY(Math.PI/4);CLUT.tuft=mergeGeometries([a,b,c2]);}
   const rocks=new THREE.InstancedMesh(CLUT.rock,CLUT.rockM,n),tufts=new THREE.InstancedMesh(CLUT.tuft,CLUT.tuftM,n);let nr=0,nt=0;const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();
   for(let i=0;i<n*6&&(nr<n||nt<n);i++){const x=(r()-.5)*2*MAP,z=(r()-.5)*2*MAP;if(!ok(x,z))continue;const ne=near(x,z);
@@ -2075,7 +2106,7 @@ function buildGrass(R,ok,day){const T=48,N=TOUCH?12000:(GFX_GRASS[GFX]||40000),p
   for(const o of circles){const p=v=>(v+R)/(2*R)*MS;cx.beginPath();cx.arc(p(o.x),p(o.z),o.r/(2*R)*MS+1,0,7);cx.fill();}
   const mt=new THREE.CanvasTexture(c);mt.flipY=false;
   const U={uCam:{value:new THREE.Vector2()},uT:{value:0},uTile:{value:T},uMask:{value:mt},uMR:{value:R}};
-  const m=new THREE.MeshLambertMaterial({map:grassCard(),alphaTest:.45,side:THREE.DoubleSide,color:0x8d9478});
+  const m=a2c(new THREE.MeshLambertMaterial({map:grassCard(),alphaTest:.45,side:THREE.DoubleSide,color:0x8d9478}));
   if(day){m.color.setHex(0xaca888);m.emissive.setHex(0x6e7050);m.emissiveMap=m.map;}   // (Build 199) in daylight: this material takes no light from the sky map, so blades in a tree's shade went black beside ground that didn't; a little of their own colour stands in for it
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);sh.vertexShader='uniform vec2 uCam;uniform float uT,uTile,uMR;uniform sampler2D uMask;attribute vec2 aBase;\n'+sh.vertexShader
     .replace('#include <beginnormal_vertex>','vec3 objectNormal=vec3(0.,1.,0.);')
@@ -5469,11 +5500,11 @@ const WARD={af:['Bright','Blackened','Russet','Gilt'],sc:['None','Plain','Quarte
   wg:['#5a3a24','#1a1614','#7a1a14','#1e2e5a','#2e4a26','#c8b89a'],wgN:['Brown','Black','Red','Blue','Green','Pale']};
 const DEF_LOOK={o:1,h:2,bd:1,hc:1,sk:1,b:0,hd:0,ft:1,mk:0,tr:0,pt:0,q:0,af:0,sc:0,pl:0,wf:0,wg:0,ws:0};
 function cleanLook(l){if(!l||typeof l!=='object')return null;const n=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max?v:null;
-  const o={o:n(l.o,4),h:n(l.h,7),bd:n(l.bd,4)??(l.bd?1:0),hc:n(l.hc,LOOK.hairCol.length-1),sk:n(l.sk,LOOK.skin.length-1),hd:n(l.hd,2)??0,ft:n(l.ft,2)??0,mk:n(l.mk,2)??0,tr:n(l.tr,3)??0,pt:n(l.pt,2)??0,q:n(l.q,2)??0,
+  const o={o:n(l.o,4),h:n(l.h,7),bd:n(l.bd,5)??(l.bd?1:0),hc:n(l.hc,LOOK.hairCol.length-1),sk:n(l.sk,LOOK.skin.length-1),hd:n(l.hd,2)??0,ft:n(l.ft,2)??0,mk:n(l.mk,2)??0,tr:n(l.tr,3)??0,pt:n(l.pt,2)??0,q:n(l.q,2)??0,
     af:n(l.af,WARD.af.length-1)??0,sc:n(l.sc,WARD.sc.length-1)??0,pl:n(l.pl,WARD.pl.length-1)??0,wf:n(l.wf,WARD.wf.length-1)??0,wg:n(l.wg,WARD.wg.length-1)??0,ws:n(l.ws,WARD.ws.length-1)??0};const b=n(l.b,3);if(b!==null)o.b=b;
   const sh=n(l.sh,SHAPES.length-1);if(sh)o.sh=sh;if(l.bl)o.bl=1;   /* (Build 234) bl: bare legs (no hose, linen drawers under the shirt), as the crypt's prisoners go */   // sh: an exaggerated shape (SHAPES), for the odd characters
   return o.o===null||o.h===null||o.hc===null||o.sk===null?null:o;}
-function randomLook(){const r=Math.random(),q=()=>Math.random();return {o:r<.18?0:r<.45?1:r<.72?2:r<.88?3:4,h:[0,1,2,2,3,4,4,5,7,7,6][(q()*11)|0],bd:[0,1,1,2,3,4][(q()*6)|0],hc:q()<.12?4:[0,1,2,3,5,6,7][(q()*7)|0],sk:(q()*6)|0,b:(q()*4)|0,hd:q()<.65?0:q()<.5?1:2,ft:q()<.25?0:q()<.5?1:2,mk:q()<.9?0:1,tr:q()<.7?0:q()<.7?1:3,pt:0,q:q()<.1?1:q()<.85?0:2,
+function randomLook(){const r=Math.random(),q=()=>Math.random();return {o:r<.18?0:r<.45?1:r<.72?2:r<.88?3:4,h:[0,1,2,2,3,4,4,5,7,7,6][(q()*11)|0],bd:[0,1,1,2,3,4,5][(q()*7)|0],hc:q()<.12?4:[0,1,2,3,5,6,7][(q()*7)|0],sk:(q()*6)|0,b:(q()*4)|0,hd:q()<.65?0:q()<.5?1:2,ft:q()<.25?0:q()<.5?1:2,mk:q()<.9?0:1,tr:q()<.7?0:q()<.7?1:3,pt:0,q:q()<.1?1:q()<.85?0:2,
   af:q()<.65?0:q()<.6?1:2,sc:q()<.8?0:1+((q()*4)|0),pl:q()<.94?0:1+((q()*2)|0),wf:q()<.7?0:q()<.6?1:3,wg:(q()*6)|0,ws:(q()*3)|0};}
 const GAITW=!/[?&]nogaitw/.test(location.search),GAIT_P=Object.assign({wide:.045,sway:.02,dip:.022,yaw:.07,roll:.03},(()=>{try{return JSON.parse(decodeURIComponent((location.search.match(/[?&]gaitp=([^&]+)/)||[])[1]||'{}'));}catch(e){return {};}})());   // (Build 265) the walk's weight: feet apart (m a side), hip sway (m), dip (m), hip turn and roll (rad); ?gaitp={json}, ?nogaitw
 const LEG_SOFT=/[?&]nolegsoft/.test(location.search)?null:[+(new URLSearchParams(location.search).get('ls0')||.92),+(new URLSearchParams(location.search).get('ls1')||.985)],STEP_ST=+(new URLSearchParams(location.search).get('stepst')||.15),STEP_SL=+(new URLSearchParams(location.search).get('stepsl')||1);const LOOSE=!/[?&]noloose/.test(location.search),LOOSE_DIP=+((location.search.match(/[?&]ldip=([\d.]+)/)||[])[1]||.1),MEAS=+((location.search.match(/[?&]meas=([\d.]+)/)||[])[1]||.3);
@@ -5747,7 +5778,7 @@ function strandGeo(P,body){const gb=body.geometry,k=gb.uuid;if(P.geo[k])return P
   const pos=new Float32Array(n*3),nor=new Float32Array(n*3);const an=A.nor;for(let i=0;i<n;i++){const a=A.anchor[i]*3;for(let c=0;c<3;c++){pos[i*3+c]=bp[a+c]+A.off[i*3+c];nor[i*3+c]=an?an[i*3+c]/127:bn[a+c];}}   /* (Build 201: locks bring their own normals; the skin's, taken from the nearest body vertex, lit hair that hangs clear of the head in facets) */
   const hi=Math.max(0,body.skeleton.bones.findIndex(x=>/Head$/.test(x.name))),si=new Uint8Array(n*4),sw=new Float32Array(n*4);for(let i=0;i<n;i++){si[i*4]=hi;sw[i*4]=1;}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('uv',new THREE.BufferAttribute(A.uv,2,true));
-  g.setAttribute('skinIndex',new THREE.BufferAttribute(si,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4));g.setAttribute('aLoose',new THREE.BufferAttribute(A.loose||hairLoose(pos,true),1));
+  g.setAttribute('skinIndex',new THREE.BufferAttribute(si,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4));g.setAttribute('aLoose',new THREE.BufferAttribute(A.loose||hairLoose(pos,true),1));if(A.ao)g.setAttribute('aAO',new THREE.BufferAttribute(A.ao,1,true));
   g.setIndex(new THREE.BufferAttribute(A.index,1));g.computeBoundingSphere();return P.geo[k]=g;}
 function mhPartGeo(P,b){if(P.geo[b])return P.geo[b];const A=P.A,g=new THREE.BufferGeometry();let pb=P.H.perBuild?b:'';
   if(pb&&!A[b+'pos'])b=pb=Object.keys(P.H.builds)[0];
@@ -5759,14 +5790,41 @@ function mhPartGeo(P,b){if(P.geo[b])return P.geo[b];const A=P.A,g=new THREE.Buff
 // (Build 128) how free each hair vertex is to swing: nothing over the skull, more the further it hangs below the ears (a beard below the chin)
 function hairLoose(pos,beard){const n=pos.length/3,L=new Float32Array(n);let top=-9,lo=9;for(let i=0;i<n;i++){top=Math.max(top,pos[i*3+1]);lo=Math.min(lo,pos[i*3+1]);}
   const y0=beard?lo+(top-lo)*.55:top-.13,span=beard?Math.max(.03,(top-lo)*.55):.26;for(let i=0;i<n;i++)L[i]=clamp((y0-pos[i*3+1])/span,0,1)*(beard?.45:1);return L;}
+const HAIR3=!new URLSearchParams(location.search).has('oldhair');   // (Build 331) strand-card hair and beards (tools/mh/mend/strands.py)
 const MHP_MAT=new Map(),HAIRCAP=new URLSearchParams(location.search).has('haircap');
 // hair, beards and brows are drawn twice (Build 127): the solid middle of every strand card with a depth write, then its thin edges blended
 // over it without one, so strands end soft instead of in hard alpha-test steps; a sheen lights the hair's edges as real hair catches light
-function mhPartMat(P,col,kind,soft){const k=P.H.id+'|'+col.getHexString()+(soft?'|s':'');if(MHP_MAT.has(k))return MHP_MAT.get(k);const T=P.H.tex;
+// (Build 331) strand cards: soft-edged hairs lit along their length (Kajiya-Kay), darker the deeper they lie (aAO), light passing through the thin outer ones
+function hair3Mat(P,col,kind,soft){const k='h3|'+col.getHexString()+(soft?'|s':'');if(MHP_MAT.has(k))return MHP_MAT.get(k);
+  const m=std({map:mhPartTex(P.H.tex.d,true),color:col.clone().multiplyScalar(1.02),roughness:.62,metalness:0,side:THREE.DoubleSide,alphaTest:MSAA_ON()?.3:.42,envMapIntensity:.55});if(MSAA_ON())a2c(m,1);
+  m.onBeforeCompile=sh=>{sh.vertexShader='attribute float aAO;varying float vAO;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvAO=aAO;').replace('#include <shadowmap_vertex>',THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias','.07'));   /* the shadow is looked up 7 cm out from the head, so hair doesn't shadow itself in streaks but the far side of the head and a wall's shade still darken it */
+    sh.fragmentShader='varying float vAO;\n'+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      float hAO=vAO*vAO;diffuseColor.rgb=max(diffuseColor.rgb,vec3(.018,.015,.013))*mix(.26,1.12,hAO);diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.86,.9,1.),diffuseColor.rgb*vec3(1.12,1.02,.92),smoothstep(.55,1.,hAO));`)
+    .replace('#include <normal_fragment_begin>',`vec3 hNv=normalize(vNormal);vec3 normal=hNv,nonPerturbedNormal=hNv;float faceDirection=1.;`)   /* a card's own normals on both faces: its back lies over the same head */
+    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+      vec3 hT;{vec3 dpx=dFdx(-vViewPosition),dpy=dFdy(-vViewPosition);vec2 dux=dFdx(vMapUv),duy=dFdy(vMapUv);float dt=dux.x*duy.y-dux.y*duy.x;hT=(dpy*dux.x-dpx*duy.x)*sign(dt+1e-12);hT-=normal*dot(hT,normal);hT=normalize(hT+vec3(1e-6));}
+      {vec3 upV=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;float dn=dot(normal,upV);if(dn<-.15)normal=normalize(normal+upV*(-.15-dn));}`)
+    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+      reflectedLight.indirectSpecular*=.12*hAO;reflectedLight.directSpecular*=.0;
+      { vec3 Vv=normalize(vViewPosition);float sh1=(texture2D(map,vMapUv).r-.55)*.5;
+      #if NUM_DIR_LIGHTS>0
+        float hSh=1.;
+        #if defined(USE_SHADOWMAP)&&NUM_DIR_LIGHT_SHADOWS>0
+        if(receiveShadow)hSh=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,directionalLightShadows[0].shadowBias,directionalLightShadows[0].shadowRadius,vDirectionalShadowCoord[0]);
+        #endif
+        vec3 Lh=directionalLights[0].direction,Hh=normalize(Lh+Vv);vec3 hC=directionalLights[0].color*clamp(dot(normal,Lh)*.75+.25,0.,1.)*hAO*hSh;
+        float a1=dot(normalize(hT+normal*(.10+sh1*.35)),Hh),a2=dot(normalize(hT-normal*(.16-sh1*.35)),Hh);
+        float s1=pow(max(0.,1.-a1*a1),46.),s2=pow(max(0.,1.-a2*a2),12.);
+        reflectedLight.directSpecular+=hC*(s1*(.006+.10*diffuseColor.rgb)+s2*.24*diffuseColor.rgb);
+        reflectedLight.directDiffuse+=hC*diffuseColor.rgb*pow(clamp(dot(-Vv,Lh),0.,1.),3.)*.35;
+      #endif
+      }`);};
+  m.customProgramCacheKey=()=>'bm-hair3';MHP_MAT.set(k,m);return m;}
+function mhPartMat(P,col,kind,soft){if(P.H.v3)return hair3Mat(P,col,kind,soft);const k=P.H.id+'|'+col.getHexString()+(soft?'|s':'');if(MHP_MAT.has(k))return MHP_MAT.get(k);const T=P.H.tex;
   const thr=kind==='brow'?.3:kind==='lash'?.5:.5;
-  const m=new THREE.MeshPhysicalMaterial({map:mhPartTex(T.d,true),color:P.H.locks?col.clone().multiplyScalar(.66):kind==='beard'?col.clone().multiplyScalar(.6):col,roughness:kind==='lash'?.6:.5,metalness:0,side:THREE.DoubleSide,alphaTest:soft?.18:(MSAA_ON()?.25:thr),alphaToCoverage:!soft&&MSAA_ON(),transparent:!!soft,depthWrite:!soft,
+  const m=new THREE.MeshPhysicalMaterial({map:mhPartTex(T.d,true),color:P.H.locks?col.clone().multiplyScalar(.66):kind==='beard'?col.clone().multiplyScalar(.6):col,roughness:kind==='lash'?.6:.5,metalness:0,side:THREE.DoubleSide,alphaTest:soft?.18:(MSAA_ON()?.25:thr),transparent:!!soft,depthWrite:!soft,
     sheen:kind==='lash'?0:P.H.locks?.2:kind==='beard'?.12:.55,sheenRoughness:.45,sheenColor:new THREE.Color().copy(col).lerp(new THREE.Color(1,.95,.85),P.H.locks||kind==='beard'?.15:.35),specularIntensity:kind==='lash'?0:P.H.locks?.18:kind==='beard'?.14:.4});   /* (Build 225: beards too; in the sun a brown-haired man's beard was a pale grey felt) */   /* (Build 201: the locks take far less sheen; in the sun it laid a pale veil over the hair, straw from one side and black from the other) */if(kind==='lash')m.envMapIntensity=0;   /* (Build 198: lashes caught the sun as white specks under the eyes) */
-  if(T.n)m.normalMap=mhPartTex(T.n,false);
+  if(T.n)m.normalMap=mhPartTex(T.n,false);if(!soft&&MSAA_ON())a2c(m,1);
   const kk=kind==='hair'||kind==='beard',edge=kind==='beard'&&!P.H.strands;
   m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor='+(kind==='lash'?'1.':'mix(.75,.42,diffuseColor.r/max(diffuseColor.r+.05,.1))')+';')
     .replace('#include <alphatest_fragment>','#include <alphatest_fragment>'+(soft?'\n if(diffuseColor.a>='+thr.toFixed(2)+')discard;':''));
@@ -5810,14 +5868,14 @@ function addMHPart(body,id,col,kind,tag,mat){const b=(body.name.match(/MH_Body_(
       const hs=gb.userData.cov||(gb.userData.cov=new Set());if(!hs.has(id)){for(const i of cov)at.array[i]=(at.array[i]|bit);at.needsUpdate=true;hs.add(id);}
       const HU=body.material&&body.material.userData.HU;if(HU){HU.covAll=(HU.covAll|0)|bit;let cl=false;for(let o=root;o;o=o.parent)if(o.userData.garbClip&&o.userData.garbClip.x<5){cl=true;break;}HU.uCov.value=cl?0:HU.covAll;}}
     m.bind(body.skeleton,body.bindMatrix);m.castShadow=kind==='hair'||kind==='beard';   // (draped cloth is one double-sided layer: shadowing itself it drew dark acne slashes down the skirts)
-   m.receiveShadow=!P.H.strands;m.frustumCulled=false;   /* (strand hair shadowing itself drew black streaks) */m.name='MH_Part_'+kind;if(tag)m.userData.hair=true;if(kind==='beard')m.userData.beard=true;
+   m.receiveShadow=!P.H.strands||!!P.H.v3;m.frustumCulled=false;   /* (strand hair shadowing itself drew black streaks) */m.name='MH_Part_'+kind;if(tag)m.userData.hair=true;if(kind==='beard')m.userData.beard=true;
     if(kind==='cloth')for(const c of root.children)if(c.userData.shellGarb)c.visible=false;
     if(m.material.userData.clU){let mo=root;while(mo.parent&&!mo.userData.mh)mo=mo.parent;(mo.userData.clMeshes||(mo.userData.clMeshes=[])).push(m);}
     if(m.material.userData.legU){let mo=root;while(mo.parent&&!mo.userData.mh)mo=mo.parent;(mo.userData.legMeshes||(mo.userData.legMeshes=[])).push(m);}
     if(m.material.userData.clipA&&!m.material.userData.isBelt){for(let o=root;o;o=o.parent)if(o.userData.armClip){m.material.userData.clipA.value.copy(o.userData.armClip);break;}}   // (Build 176) a garment that arrives after the harness was put on
     if(m.material.userData.clipU){let cl=null;for(let o=root;o;o=o.parent)if(o.userData.garbClip){cl=o.userData.garbClip;break;}if(cl){m.material.userData.clipU.value.copy(cl);if(cl.x<5&&m.material.userData.isBelt)m.material.userData.clipU.value.set(9,-9,9);}}   // (a belt goes under body armour altogether)
     let hid=false,hm=null;for(let o=root;o;o=o.parent)if(o.userData.hideHair){hid=true;hm=o;break;}if(tag&&hid)m.visible=false;root.add(m);
-    if(!mat&&kind!=='lash'&&!MSAA_ON()){const m2=new THREE.SkinnedMesh(m.geometry,swm(mhPartMat(P,col,kind,true)));m2.bind(body.skeleton,body.bindMatrix);m2.frustumCulled=false;m2.renderOrder=2;m2.name=m.name+'_soft';if(tag){m2.userData.hair=true;if(hid)m2.visible=false;}if(kind==='beard')m2.userData.beard=true;root.add(m2);}
+    if(!mat&&kind!=='lash'&&!MSAA_ON()&&!P.H.v3){const m2=new THREE.SkinnedMesh(m.geometry,swm(mhPartMat(P,col,kind,true)));m2.bind(body.skeleton,body.bindMatrix);m2.frustumCulled=false;m2.renderOrder=2;m2.name=m.name+'_soft';if(tag){m2.userData.hair=true;if(hid)m2.visible=false;}if(kind==='beard')m2.userData.beard=true;root.add(m2);}
     if((tag||kind==='beard')&&hm&&hm.userData.helmOn!=null)helmHair(hm);}   /* (a helmet put on before the hair arrived) */).catch(e=>console.warn('part',id,e&&e.message));}
 // look.o -> draped garment: 1 linen shirt, 2 quilted aketon, 3 knee-length wool cote, 4 fitted doublet; each with its belt
 // woven wool for the cote and doublet (CC0 Poly Haven 'Caban' and 'Wool herringbone' scans, greyed so the dye tints them)
@@ -5856,7 +5914,7 @@ function garbClip(m){const U={uClip:{value:GARB_NOCLIP.clone()},uClipA:{value:ne
 function setArmClip(model,armor){const pl=armor.body&&armor.body.def.cls==='plate',vb=armor.arms&&armor.arms.def.cls==='vambraces';const v=pl?new THREE.Vector3(.15,vb?9:.25,1.2):vb?new THREE.Vector3(.3,9,1.2):new THREE.Vector3(9,9,9);
   model.userData.armClip=v.clone();model.traverse(o=>{const U=o.material&&o.material.userData;if(U&&U.clipA&&!U.isBelt)U.clipA.value.copy(v);});}
 function setGarbClip(model,id){const c=GARB_CLIP[ARMOR[id]&&ARMOR[id].cls||id];const v=c?new THREE.Vector3(c[0],c[1],c[2]):GARB_NOCLIP;model.userData.garbClip=v.clone();model.traverse(o=>{const U=o.material&&o.material.userData;if(!U)return;if(U.clipU){U.clipU.value.copy(v);if(c&&U.isBelt)U.clipU.value.set(9,-9,9);}if(U.HU&&U.HU.uCov)U.HU.uCov.value=c?0:(U.HU.covAll|0);});}   // (under the armour the skin is drawn again: nothing pokes through steel)
-const MH_HAIR=[null,null,'hs_crop','hs_long','hs_tousle','hs_bowl','hs_tonsure','hs_fringe'],   /* (Build 303) a monk's tonsure and a pageboy with a fringe */MH_BEARD=[null,'b_sigmund',null,'b_sigmund','b_mous']   // (Build 130: long hair and the strand-grown full beard are shelved until there are good enough ones; they fall back to the combed hair and the trimmed beard);
+const MH_HAIR=HAIR3?[null,null,'h3_crop','h3_long','h3_tousle','h3_bowl','h3_tonsure','h3_fringe']:[null,null,'hs_crop','hs_long','hs_tousle','hs_bowl','hs_tonsure','hs_fringe'],   /* (Build 303) a monk's tonsure and a pageboy with a fringe */MH_BEARD=HAIR3?[null,'b3_short',null,'b3_full','b3_mous','b3_goat']:[null,'b_sigmund',null,'b_sigmund','b_mous']   // (Build 130: long hair and the strand-grown full beard are shelved until there are good enough ones; they fall back to the combed hair and the trimmed beard);
 const HAIRGEO=new Map();
 function hairShells(body,style,beard,brows){const k=body.name+'|'+(style?style.len:0)+'|'+beard+'|'+brows;if(HAIRGEO.has(k))return HAIRGEO.get(k);
   const src=body.geometry,P=src.attributes.position,N=src.attributes.normal,C=src.attributes.color,SI=src.attributes.skinIndex,SW=src.attributes.skinWeight,I=src.index;
@@ -6077,10 +6135,10 @@ function skinScatter(m){const pre=m.onBeforeCompile;m.onBeforeCompile=(sh,r)=>{p
   sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
     #if NUM_DIR_LIGHTS > 0
     for(int i=0;i<NUM_DIR_LIGHTS;i++){float nl=dot(normal,directionalLights[i].direction),wrap=max(0.,(nl+.45)/1.45)-max(0.,nl);
-      reflectedLight.directDiffuse+=wrap*directionalLights[i].color*diffuseColor.rgb*vec3(.9,.4,.3)*.35;}
+      reflectedLight.directDiffuse+=wrap*directionalLights[i].color*diffuseColor.rgb*vec3(.8,.46,.38)*.24;}
     #endif
-    reflectedLight.indirectDiffuse*=vec3(1.04,.98,.96);`)
-  .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(vBind.y>1.5?-.08:.05),.3,1.);');};}
+    reflectedLight.indirectDiffuse*=vec3(1.02,.99,.98);reflectedLight.directSpecular*=.6;`)
+  .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(vBind.y>1.5?.02:.12),.3,1.);{float sl=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=mix(vec3(sl),diffuseColor.rgb,.80)*vec3(.95,.985,1.);}');};}
 function dressMH(model,look,pal,mats){
   const SWU=model.userData.sway=swayUniforms();   // this fighter's ring of chains (swayStep), for everything that swings
   const bi=look.b!=null?look.b:((look.o*7+look.h*3+look.sk*5+(look.bd?1:0))%4),want=MH_BODIES[bi];
@@ -6091,7 +6149,7 @@ function dressMH(model,look,pal,mats){
   const T=mhTex(),tone=LOOK.skin[look.sk]||LOOK.skin[1];
   const skin=std({map:skinPhoto(look),normalMap:T.n,normalScale:new THREE.Vector2(.4,.4),color:new THREE.Color(.93,.92,.92),roughness:.52});
   tintMaterial(skin,2,pal,mats);model.userData.skinMat=skin;
-  const hc=LOOK.hairCol[look.hc]||LOOK.hairCol[0],HU={uMHMask:{value:T.m},uHairCol:{value:new THREE.Color().setRGB(hc[0]*.35,hc[1]*.3,hc[2]*.28)},uHairAmt:{value:[0,.55,.45,.3,.45,.3][look.h]||0},uBeardAmt:{value:[.42,.6,0,.62,.4][look.bd|0]??.35},uMark:{value:look.mk|0},uEyeB:{value:new THREE.Vector3()},uCov:{value:0},uHH:{value:new THREE.Vector4(-1,-1,-1,-1)},uHelmY:{value:99},uRot:{value:0},uYoke:{value:new THREE.Color(0)},uYokeY:{value:new THREE.Vector2(9,0)}};
+  const hc=LOOK.hairCol[look.hc]||LOOK.hairCol[0],HU={uMHMask:{value:T.m},uHairCol:{value:new THREE.Color().setRGB(hc[0]*.35,hc[1]*.3,hc[2]*.28)},uHairAmt:{value:(HAIR3?[0,.6,.75,.7,.75,.7,.6,.7]:[0,.55,.45,.3,.45,.3])[look.h]||0},uBeardAmt:{value:[.42,.55,0,.55,.35,.35][look.bd|0]??.35},uMark:{value:look.mk|0},uEyeB:{value:new THREE.Vector3()},uCov:{value:0},uHH:{value:new THREE.Vector4(-1,-1,-1,-1)},uHelmY:{value:99},uRot:{value:0},uYoke:{value:new THREE.Color(0)},uYokeY:{value:new THREE.Vector2(9,0)}};
   const pre=skin.onBeforeCompile;skin.onBeforeCompile=sh=>{pre(sh);Object.assign(sh.uniforms,HU);
     // skin under a draped garment is left out (aCov: a bit per garment on the body's vertices, uCov: the garments this fighter wears)
     sh.vertexShader='attribute float aCov;flat varying float vCov;uniform vec4 uHH;varying float vHd;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCov=aCov;vHd=uHH.x<0.?0.:dot(vec4(equal(skinIndex,vec4(uHH.x)))+vec4(equal(skinIndex,vec4(uHH.y)))+vec4(equal(skinIndex,vec4(uHH.z)))+vec4(equal(skinIndex,vec4(uHH.w))),skinWeight);');
@@ -12490,7 +12548,7 @@ function startGame(){
 // ================================================================ post processing
 // (Build 130) the scene renders into a 4x multisampled target off phones: hair, beards and leaf cards use alpha-to-coverage, so their strands
 // fade out at the tips without the sorting troubles of a blended pass, and every edge gets real antialiasing under the SMAA
-const MSAA=!TOUCH&&GFX!=='low'&&renderer.capabilities.isWebGL2?4:0;MSAA_N=MSAA;
+const MSAA=!TOUCH&&GFX!=='low'&&renderer.capabilities.isWebGL2?4:0;MSAA_N=MSAA;a2cReady();
 const composer=new EffectComposer(renderer,MSAA?new THREE.WebGLRenderTarget(innerWidth*renderer.getPixelRatio(),innerHeight*renderer.getPixelRatio(),{type:THREE.HalfFloatType,samples:MSAA}):undefined);
 composer.addPass(new RenderPass(scene,camera));
 // ambient occlusion: creases, corners and feet darken where light can't reach, so everything sits in the world instead of floating
