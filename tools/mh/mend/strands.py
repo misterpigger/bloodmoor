@@ -69,12 +69,14 @@ def poisson(mask,r,rng,dens=None):
 def rot(d,n,a):return d*np.cos(a)[:,None]+np.cross(n,d)*np.sin(a)[:,None]
 def wob(p,f,s=0.):return np.sin(p[:,0]*f+1.3+s)*np.sin(p[:,1]*f*1.1+2.1+s*1.7)*np.sin(p[:,2]*f*.9+.4+s*.6)
 def tang(d,n):return unit(d-n*(d*n).sum(1,keepdims=True))
-def flow(st,p,n):
+def flow(st,p,n,layer=1):
     x,y,z=p[:,0],p[:,1],p[:,2];rad=p-CROWN;rl=np.linalg.norm(rad,axis=1,keepdims=True);r=rad/(rl+1e-6);d=r+np.cross(UP,r)*.45*np.exp(-(rl/.05)**2)+np.array([0,-.5,0])
     f=(np.clip((z-.02)/.06,0,1)*np.clip((y-1.715)/.03,0,1))[:,None]
     if st in('crop','tonsure'):d=d+f*np.array([.75,-.05,.35])
     if st=='tousle':d=d+f*np.array([-.8,-.05,.3])
-    if st=='long':
+    if st=='long' and layer==0:   # under the parting the first layer runs straight back, so no scalp shows in it
+        d=np.where(((z>-.03)&(y>1.70))[:,None],np.stack([x*2,-.1+0*x,-1.+0*x],1),np.stack([np.sign(x)*.05,-1+0*x,-.12+0*x],1))
+    elif st=='long':
         part=np.sign(x+.012);fr=np.clip((z+.03)/.05,0,1)[:,None];d=d*(1-fr)+fr*np.stack([part*(.75+0*x),-.25+0*x,-1.0+0*x],1)
         d=np.where((y<1.70)[:,None],np.stack([part*.05,-1+0*x,-.12+0*x],1),d)
     if st in('beard','goat'):d=np.stack([x*4.,-1+0*x,.25+0*x],1)+np.where((np.abs(x)>.05)[:,None],np.array([0,-.2,.55]),0.);mo=(y>1.6035)&(np.abs(x)<.045)&(z>.14);d=np.where(mo[:,None],np.stack([np.sign(x+1e-5)*1.1,-.75+0*x,.0*x],1),d)
@@ -92,15 +94,15 @@ STY={'h3_crop':('crop',(.0085,.0078,.017),.021,(.050,.075),7,.0065,.013),'h3_tou
  'h3_tonsure':('tonsure',(.0085,.0080,.018),.019,(.035,.05),6,.0045,.010),
  'b3_full':('beard',(.0054,.0052,.0095),.0125,(.022,.036),6,.0045,.014),'b3_short':('beard',(.0050,.0048,.010),.010,(.013,.019),4,.0035,.006),'b3_goat':('goat',(.0052,.005,.0095),.0115,(.024,.038),6,.005,.012),'b3_mous':('mous',(.0040,.0038,.010),.0085,(.015,.023),5,.0022,.005)}
 def grow(st,roots,rn,LEN,seg,lift,vol,over,rng,mask_t,layer):
-    n=len(roots);L=rng.uniform(*LEN,n);mu=(roots[:,1]>1.6035)&(np.abs(roots[:,0])<.045)&(roots[:,2]>.14);L=np.where(mu&(st in('beard','goat')),np.minimum(L,rng.uniform(.012,.018,n)),L);vol=np.where(mu,min(vol,.0022),vol);sl=L/seg;p=roots.copy();nn=rn.copy();be=st in('beard','goat','mous');d=flow(st,p,nn);j=rng.normal(0,.10 if st!='tousle' else .25,n);d=rot(d,nn,j)
+    n=len(roots);L=rng.uniform(*LEN,n);mu=(roots[:,1]>1.6035)&(np.abs(roots[:,0])<.045)&(roots[:,2]>.14);L=np.where(mu&(st in('beard','goat')),np.minimum(L,rng.uniform(.012,.018,n)),L);vol=np.where(mu,min(vol,.0022),vol);sl=L/seg;p=roots.copy();nn=rn.copy();be=st in('beard','goat','mous');d=flow(st,p,nn,layer);j=rng.normal(0,.10 if st!='tousle' else .25,n);d=rot(d,nn,j)
     ed=mask_t[1].query(p)[0];l0=np.minimum(lift,.0004+.35*ed) if not be else np.full(n,.0003)+0*lift;pts=[p+nn*l0[:,None]];ns=[nn];cur=pts[0].copy();ln=np.full(n,seg+1.);cy=cut_y(st,roots);cj=rng.normal(0,.0035,n)
     if st=='long':cj=rng.normal(0,.018,n)
     free=np.zeros(n)
     for k in range(1,seg+1):
-        t=k/seg;q,qn=surf(cur);h=((cur-q)*qn).sum(1);f=flow(st,cur,qn)
+        t=k/seg;q,qn=surf(cur);h=((cur-q)*qn).sum(1);f=flow(st,cur,qn,layer)
         hang=(((h>.022)|(cur[:,1]<1.612))&(st in('long','fringe'))|((h>.022)&(st=='bowl')))
         g=np.where(hang[:,None],np.array([0,-1.,0])*1.,f);b=.55 if not be else .7;d=unit(d*b+g*(1-b)+(np.array([0,-1,0])*.10 if be else 0))
-        nx=cur+d*sl[:,None];q,qn=surf(nx);h=((nx-q)*qn).sum(1);off=l0+(vol*layer+.002)*min(1,t*seg*np.mean(sl)/.03)
+        nx=cur+d*sl[:,None];q,qn=surf(nx);h=((nx-q)*qn).sum(1);off=l0+(vol*max(layer,.35)+.002)*min(1,t*seg*np.mean(sl)/.03)
         if be:off=l0+ (vol*(1+layer))*t**.8
         if st=='long':off=off+.006*np.clip((1.68-nx[:,1])/.04,0,1)
         nx=nx+qn*np.maximum(0,off-h)[:,None]
@@ -114,7 +116,7 @@ def grow(st,roots,rn,LEN,seg,lift,vol,over,rng,mask_t,layer):
             o=mask_t[0].query(q)[0];lim=over*(.35+.9*rng.random(n));hit=(o>lim)&~dead;ln=np.where(hit,k-.5,ln)
         e=is_ear(nx)&(np.abs(nx[:,0])<.12)&~dead
         if st in('crop','tousle','tonsure','bowl'):ln=np.where(e,k-1+.6,ln)
-        if st=='long':ln=np.where((az(nx)<1.02)&(nx[:,1]<1.728)&(nx[:,2]>.05)&~dead,0,ln)   # nothing hangs before the face
+        if st=='long':ln=np.where((az(nx)<1.02)&(nx[:,1]<1.722)&(nx[:,2]>.05)&~dead,0,ln)   # nothing hangs before the face
         cur=np.where((ln<k)[:,None],cur+(nx-cur)*np.clip(ln-(k-1),0,1)[:,None],nx);pts.append(cur.copy());ns.append(qn)
     return np.array(pts).transpose(1,0,2),np.array(ns).transpose(1,0,2),np.minimum(ln,seg)
 def build(pid):
@@ -126,7 +128,7 @@ def build(pid):
     VV=[];UU=[];TT=[];NN=[];AO=[];LO=[];nv=0;nc=0
     for layer,(s,cols) in enumerate(zip(sp,[(0,1,2),(3,4,5),(6,7)])):
         ri=poisson(m,s,rng);ri=ri[np.argsort(DP[ri][:,1])];r=DP[ri];rn=DN[ri]
-        P_,Nn,ln=grow(st,r,rn,LEN,seg,.0035+.0016*layer,vol*[.35,1.,1.45][layer],over,rng,mt,[.35,1.,1.5][layer])
+        P_,Nn,ln=grow(st,r,rn,LEN,seg,.0035+.0016*layer,vol*[.35,1.,1.45][layer],over,rng,mt,[0,1.,1.5][layer])
         W=w0*[1.15,1.,1.][layer]*rng.uniform(.8,1.2,len(ri))
         for i in range(len(ri)):
             if ln[i]<1.2:continue

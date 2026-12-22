@@ -11,6 +11,7 @@ from body import load
 SRC,DST=sys.argv[1:3];IDS=sys.argv[3:] or ['shirt','cote','doublet','aketon'];BD=os.environ.get('BODY','.')
 #        offset, slit length, slit half width at the top, collar height, edge radius
 SP={'shirt':(.0065,.085,.011,.000,.0021),'cote':(.0085,.060,.007,.000,.0028),'doublet':(.0095,.030,.009,.020,.0024),'aketon':(.0140,.030,.010,.024,.0040)}
+if os.environ.get('PLAIN'):SP['aketon']=(.0120,.0,.0,.0,.0020)   # a closed round neck, no slit or collar: the base for mail and brigandine (over.py)
 NT=112;NP=70;unit=lambda v:v/(np.linalg.norm(v,axis=-1,keepdims=True)+1e-12)
 def cast(P,I,C,D):   # farthest hit along each direction
     T=P[I];a=T[:,0]-C;e1=T[:,1]-T[:,0];e2=T[:,2]-T[:,0];R=np.zeros(len(D));q=np.cross(-a,e1)
@@ -91,7 +92,7 @@ for gid in IDS:
                 y=G[-1][:,1]+col*s;X=G[-1].copy();hr=unit(G[-1]*[1,0,1]-np.array([0,0,C[2]-.012]));X=X+np.array([0,1.,0])*(col*s);d,j=bt.query(X,k=5);w=1/(d+1e-3)**2;w/=w.sum(1,keepdims=True);n=unit((BN[j]*w[...,None]).sum(1));h=(((X[:,None]-BP[j])*n[:,None]).sum(-1)*w).sum(1);X+=n*np.clip(off*.9+.002-h,-.012,.03)[:,None];ex.append(X)
             ex=[np.stack([gaussian_filter1d(X[:,k],1.5,mode='nearest') for k in range(3)],1) for X in ex];G=np.concatenate([G,ex]);KR=len(G)
         L=np.zeros((KR,NT+1));L[1:]=np.cumsum(np.linalg.norm(np.diff(G,axis=0),axis=2),axis=0);dtop=L[-1][None]-L   # distance below the top edge
-        g=gmax*np.clip(1-dtop[:,0]/(slit+col),0,1)**.8;at=np.abs(ct)
+        g=gmax*np.clip(1-dtop[:,0]/(slit+col+1e-6),0,1)**.8;at=np.abs(ct)
         for i in range(KR):G[i][:,0]+=np.where(np.arange(NT+1)<NT/2,1,-1)*g[i]*np.exp(-(at/.34)**2)
         G[:,0,0]=np.maximum(G[:,0,0],0);G[:,-1,0]=np.minimum(G[:,-1,0],0)
         # normals from the grid, eased into the cloth's own at the seam
